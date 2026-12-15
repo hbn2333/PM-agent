@@ -1,2 +1,2 @@
-# Plugin trust checks hash the original LF bytes.
-plugins/** text eol=lf
+# Plugin trust and solver compatibility checks hash source files byte for byte.
+* text=auto eol=lf
