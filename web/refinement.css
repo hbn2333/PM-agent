@@ -1,0 +1,32 @@
+.rfPanel{font-size:12.5px;font-variant-numeric:tabular-nums}
+.rfBadge{font-size:12px;font-weight:600;color:var(--blue)}
+.rfScroll{overflow-x:auto}
+.rfPanel table{font-size:12px;margin:8px 0 5px}
+.rfPanel th,.rfPanel td{padding:6px 4px;background:none;border-color:var(--line)}
+.rfPanel th{font-size:12px}
+.rfPanel tbody th{color:var(--ink);font-weight:600}
+.rfPanel td:nth-child(3){width:38%;padding-inline:9px}
+.rfTrack{display:block;height:5px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:2px}
+.rfTrack i{display:block;height:100%;background:var(--blue)}
+.rfPanel tr:last-child .rfTrack i{background:var(--blue)}
+.rfChecks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:11px 0 6px}
+.rfChecks>div{border-left:1px solid var(--line);padding-left:9px}
+.rfChecks>div:first-child{padding-left:0;border:0}
+.rfChecks span{display:block;font-size:11.5px;color:var(--text)}
+.rfChecks b{color:var(--blue);font-size:16px}
+.rfChecks b.rfWarn{color:var(--amber)}
+.rfPanel details{color:var(--text);font-size:12px}
+#researchPane .rfPanel .rfNext{margin:9px 0 0;color:var(--ink)}
+.rfCost{border-top:1px solid var(--line);padding-top:9px;margin-top:10px;font-size:12px}
+.rfCost b{color:var(--blue);margin-right:12px}
+.rfCost span{display:inline-block;color:var(--ink)}
+.rfCost div{margin-top:3px}
+.rfSummary{font-size:14px;font-weight:650;color:var(--blue);padding:4px 0}
+@media(max-width:470px){
+ .rfPanel{padding:12px 10px}
+ .rfPanel th,.rfPanel td{padding-inline:2px}
+ .rfPanel td:nth-child(3){padding-inline:6px}
+ .rfChecks{gap:3px}
+ .rfChecks>div{padding-left:6px}
+ .rfChecks b{font-size:14px}
+}

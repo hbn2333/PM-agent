@@ -1,0 +1,292 @@
+"""Local design records, version-specific conversations, and fixed solver checks."""
+import json
+import re
+import sqlite3
+import subprocess
+import sys
+import threading
+import uuid
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+import codex_bridge
+from plugin_host import CHECKS, EXPERIMENTS, SCRIPTS, evaluate_design
+
+ROOT = Path(__file__).resolve().parent
+RUNS = ROOT / '.runtime'
+BUSY = threading.Lock()
+CONSULTING = threading.Lock()
+LATEST = object()
+FIELDS = {
+    'research': {'topic','question','inputs','origin'},
+    'storage': {'periods', 'efficiency', 'limit', 'capacity'},
+    'cooling': {'load', 'inlet', 'max_temp', 'flow', 'pump', 'other', 'candidates'},
+    'carbon': {'load', 'limit', 'hot_area', 'kx', 'ky', 'kz'},
+}
+
+
+class Conflict(ValueError):
+    pass
+
+
+def dump(data):
+    return json.dumps(data, ensure_ascii=False, allow_nan=False)
+
+
+def _text(value, limit, required=False):
+    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
+        raise ValueError(f'请填写有效内容，长度不超过 {limit} 字')
+    return value.strip()
+
+
+# A saved revision pins the object, operating point, readings and source together.
+# Limits and requested capacities/powers can change without changing that point.
+_CONDITIONS = ('material', 'axis', 'fluid', 'flow_l_min', 'velocity_m_s', 'viscosity_mpa_s',
+               'path_model', 'density_kg_m3', 'thermal_model', 'htc_w_m2k',
+               'area_cm2', 'length_mm', 'structure', 'pitch_mm', 'ratio', 'load_kw', 'inlet_c', 'goal')
+_EVIDENCE = {
+    'measured_match': ('measured_kpa', 'resistance_k_w', 'available_kwh',
+                       'available_charge_kw', 'available_discharge_kw'),
+    'darcy': ('k_m2',),
+    'ideal_darcy': (),
+    'loop_reference': (),
+}
+
+
+def _revision_spec(db, data, spec, source):
+    """Compare with the pinned edit/copy baseline before evaluating the new version."""
+    confirmed = data.get('reconfirm', [])
+    if not isinstance(confirmed, list) or any(not isinstance(k, str) or k not in _EVIDENCE for k in confirmed):
+        raise ValueError('请逐项重新确认实测工况或达西适用性。')
+    if 'copy_from' in data:
+        ref = data['copy_from']
+        if (data.get('id') is not None or not isinstance(ref, dict) or ref.keys() != {'id', 'revision'}
+                or not isinstance(ref['id'], str) or type(ref['revision']) is not int
+                or not 1 <= ref['revision'] < 2**63):
+            raise ValueError('请核对副本所引用的研究版本。')
+    elif data.get('id') is not None:
+        ref = data  # Store.save already checked the current revision in this transaction.
+    else:
+        return spec
+    row = db.execute('SELECT spec,source FROM designs WHERE id=? AND revision=?',
+                     (ref['id'], ref['revision'])).fetchone()
+    if not row:
+        raise ValueError('找不到副本所引用的研究版本。')
+    before = json.loads(row['spec'])
+    if before.get('kind') != 'research' or not isinstance(spec.get('inputs'), dict):
+        return spec
+    old, new = before['inputs'], spec['inputs'].copy()
+    if (source == row['source'] and before.get('origin') == spec.get('origin')
+            and before.get('topic') == spec.get('topic')
+            and all(old.get(k) == new.get(k) for k in _CONDITIONS)):
+        return spec
+    for flag, keys in _EVIDENCE.items():
+        if flag in confirmed or old.get(flag) != 'yes' or new.get(flag) != 'yes':
+            continue
+        readings = [k for k in keys if k in new]
+        # One checkbox covers several measured quantities. Replacing only one
+        # cannot silently vouch for another that still belongs to the old point.
+        if not readings or any(old.get(k) == new[k] for k in readings):
+            new[flag] = 'unknown'
+    return dict(spec, inputs=new)
+
+
+class Store:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS designs (
+                id TEXT, revision INTEGER, name TEXT, source TEXT, spec TEXT, result TEXT,
+                created TEXT, review TEXT DEFAULT '', messages TEXT DEFAULT '[]', thread TEXT,
+                PRIMARY KEY(id,revision))""")
+
+    @contextmanager
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.row_factory = sqlite3.Row
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    @staticmethod
+    def _current(db, key, rev=LATEST):
+        if not isinstance(key, str) or not re.fullmatch('[0-9a-f]{32}', key):
+            raise ValueError('任务编号无效')
+        row = db.execute('SELECT * FROM designs WHERE id=? ORDER BY revision DESC LIMIT 1',
+                         (_text(key, 40, True),)).fetchone()
+        if not row:
+            raise ValueError('未找到任务')
+        if rev is not LATEST and (type(rev) is not int or row['revision'] != rev):
+            raise Conflict('该任务已有更新，请刷新后重试。')
+        return row
+
+    def list(self):
+        with self.connect() as db:
+            return [dict(row) for row in db.execute("""SELECT id, name, revision, created,
+                json_extract(spec,'$.kind') kind, json_extract(result,'$.status') status
+                FROM designs d WHERE revision=(SELECT MAX(revision) FROM designs
+                WHERE id=d.id) ORDER BY rowid DESC""")]
+
+    def get(self, key, revision=None):
+        with self.connect() as db:
+            latest = self._current(db, key)
+            row = latest if revision is None else db.execute(
+                'SELECT * FROM designs WHERE id=? AND revision=?', (key, revision)).fetchone()
+            if not row:
+                raise ValueError('找不到该设计版本')
+            public = dict(row)
+            del public['thread']
+            for field in ['spec', 'result', 'messages']:
+                public[field] = json.loads(public[field])
+            public['latest'] = latest['revision']
+            public['history'] = [dict(r) for r in db.execute("""SELECT revision, name, created,
+                review, source, json_extract(result,'$.summary') summary FROM designs
+                WHERE id=? AND revision<? ORDER BY revision DESC""", (key, latest['revision']))]
+            return public
+
+    def save(self, data):
+        name = _text(data.get('name'), 80, True)
+        source = _text(data.get('source',''), 500)
+        spec = data.get('spec')
+        if not isinstance(spec, dict) or len(dump(spec)) > 45000:
+            raise ValueError('请检查设计表，单个任务最多 45000 字。')
+        kind = spec.get('kind')
+        if kind not in FIELDS or spec.keys() - FIELDS[kind] - {'kind', 'evidence'}:
+            raise ValueError('设计字段与任务类型不匹配')
+        for k, allowed in [('periods', {'hours','supply','demand'}),
+                           ('candidates', {'name','resistance','drop'})]:
+            if k in spec and (not isinstance(spec[k], list) or len(spec[k]) > 168):
+                raise ValueError('每次最多 168 行')
+            if any(not isinstance(row,dict) or row.keys()-allowed for row in spec.get(k,[])):
+                raise ValueError('输入数据列与模板不一致')
+        if (spec.get('evidence') in ('tested','filled') or spec.get('candidates')) and not source:
+            raise ValueError('请注明整件数据来源与工况')
+        if kind!='research':
+            result=evaluate_design(spec)
+        rev = 1
+        key = data.get('id')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if kind=='research' and 'origin' in spec:
+                ref=spec['origin']
+                if (not isinstance(ref,dict) or ref.keys()!={'id','revision'}
+                        or not isinstance(ref['id'],str) or type(ref['revision']) is not int
+                        or not 1 <= ref['revision'] < 2**63
+                        or ref['id']==key or not db.execute(
+                            'SELECT 1 FROM designs WHERE id=? AND revision=?',
+                            (ref['id'],ref['revision'])).fetchone()):
+                    raise ValueError('请引用本机其他研究的已有版本。')
+            if key is None:
+                key = uuid.uuid4().hex
+            else:
+                rev = self._current(db, key, data.get('revision', -1))['revision'] + 1
+            if kind=='research':
+                from agent_core import decisions
+                spec=_revision_spec(db,data,spec,source)
+                result=decisions.evaluate(db,spec,source)
+            db.execute('''INSERT INTO designs (id,revision,name,source,spec,result,created)
+                        VALUES(?,?,?,?,?,?,?)''', (key, rev, name, source, dump(spec),
+                        dump(result), datetime.now().isoformat(timespec='seconds')))
+        return self.get(key, rev)
+
+    def review(self, key, revision, note):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            self._current(db, key, revision)
+            db.execute('UPDATE designs SET review=? WHERE id=? AND revision=?',
+                       (_text(note, 1000, True), key, revision))
+        return self.get(key, revision)
+
+    def consult(self, key, revision, question):
+        if not CONSULTING.acquire(blocking=False):
+            raise Conflict('当前咨询仍在进行，请稍后重试。')
+        try:
+            question = _text(question, 8000, True)
+            with self.connect() as db:
+                row = self._current(db, key, revision)
+            context = {k: json.loads(row[k]) for k in ['spec','result']}
+            context['source'] = row['source']
+            answer = codex_bridge.ask(question, context, row['thread'])
+            messages = json.loads(row['messages'])
+            messages.append(dict(question=question, answer=answer['text']))
+            with self.connect() as db:
+                db.execute('UPDATE designs SET messages=?,thread=? WHERE id=? AND revision=?',
+                           (dump(messages), answer['thread_id'], key, revision))
+            return self.get(key, revision)
+        finally:
+            CONSULTING.release()
+
+
+def _summary(tool):
+    path = RUNS / tool / 'summary.json'
+    try:
+        data = json.loads(path.read_text(encoding='utf-8-sig'))
+        return {'ok': data.get('ok') is True, 'detail': str(data.get('detail','')),
+                'warnings': _warnings(tool, data),
+                'updated': datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec='seconds')}
+    except (OSError, ValueError):
+        return None
+
+
+def _warnings(tool, data):
+    if data.get('warnings'):
+        return data['warnings']
+    if tool == 'mass' and any(f.get('negative_count', 0) for f in
+                              data.get('mpi', {}).get('four_phase', {}).values()):
+        return ['四相算例存在负浓度采样，不能用于确认瞬态有效性。']
+    return []
+
+
+def registry():
+    rows = []
+    for file in sorted((ROOT/'tools').glob('*.json')):
+        for record in json.loads(file.read_text(encoding='utf-8-sig')):
+            rows.append(dict(record, present=Path(record['path']).is_file()))
+    return rows
+
+
+def checks():
+    return [{'category':c, 'id':k, 'last':_summary(k),
+             'installed': SCRIPTS[k].is_file()}
+            for c,k in CHECKS.items()]
+
+
+def run_check(tool):
+    if not isinstance(tool, str) or tool not in CHECKS.values():
+        raise ValueError('仅允许内置小算例')
+    return run_solver(tool)
+
+
+def run_solver(tool):
+    if not isinstance(tool, str) or tool not in SCRIPTS:
+        raise ValueError('未登记的执行入口')
+    if not BUSY.acquire(blocking=False):
+        raise Conflict('本机已经在运行基准检查。')
+    try:
+        if tool == 'lbm':
+            cmd = ['powershell.exe', '-NoProfile', '-NonInteractive', '-File', str(SCRIPTS[tool])]
+        else:
+            cmd = [sys.executable, '-X', 'utf8', str(SCRIPTS[tool])]
+        file = RUNS / tool / 'summary.json'
+        before = file.stat().st_mtime_ns if file.exists() else None
+        proc = subprocess.run(cmd, cwd=ROOT, timeout=210, capture_output=True,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        after = _summary(tool)
+        fresh = file.is_file() and file.stat().st_mtime_ns != before
+        if proc.returncode or not after or not after['ok'] or not fresh:
+            reason = after['detail'] if after and fresh else '未生成有效摘要，请检查本机路径和依赖。'
+            raise RuntimeError(reason)
+        raw = json.loads(file.read_text(encoding='utf-8-sig'))
+        if tool in EXPERIMENTS:
+            return dict(raw, status='comparison')
+        # Keep the full measurements even after a later run replaces summary.json.
+        return dict(raw, **after, status='warning' if after['warnings'] else 'benchmark',
+                    findings=after['warnings'])
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('小算例超时。请检查本地运行目录。') from None
+    finally:
+        BUSY.release()

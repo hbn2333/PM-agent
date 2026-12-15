@@ -1,0 +1,55 @@
+.cpColumns{margin-top:16px}
+.cpActions{padding:10px 14px 9px;border-radius:6px;background:var(--wash);border:1px solid var(--line);color:var(--ink);font-size:12.5px}
+.cpActions .between{flex-wrap:wrap}
+.cpActions .rsMinor{margin-top:7px;gap:7px 14px}
+.cpActions>.between b{color:var(--blue)}
+.cpAsk{border-top:1px solid var(--line);margin-top:9px;padding-top:7px}
+.cpAsk summary,.cpDrafts summary{font-weight:600}
+.cpAsk pre{max-height:15rem;max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:9px;border-radius:6px;font-size:12px}
+.cpReport{--cp-a:var(--blue);--cp-b:var(--amber);font-size:12.5px;font-variant-numeric:tabular-nums;margin-top:10px}
+.cpDrafts{border-left:3px solid var(--amber);padding:8px 12px;background:var(--wash);margin-bottom:14px;font-size:12px}
+.cpDrafts article+article{margin-top:9px;border-top:1px solid var(--soft)}
+.cpReport>section,.cpProtocol{margin:0 0 15px}
+.cpOverview,.cpVoxel,.cpProtocol{border:1px solid var(--line);border-radius:6px;padding:12px 14px;background:var(--wash)}
+.cpDiff,.cpTrend figcaption{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;color:var(--ink)}
+.cpDiff b{font-size:17px;color:var(--blue)}
+.cpArms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:7px 0 10px}
+.cpArm{display:grid;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-top:3px solid var(--cp-a);border-radius:7px}
+.cpArm:nth-child(2){border-top-color:var(--cp-b)}
+.cpArm b,.cpA{color:var(--cp-a)}
+.cpArm:nth-child(2) b,.cpB{color:var(--cp-b)}
+.cpArm strong{font-size:16px;line-height:1.6;color:var(--ink)}
+.cpArm span,.cpPivot{color:var(--text);font-size:12px}
+.cpPivot b{color:var(--ink)}
+.cpTrend{margin:9px 0 7px;border-top:1px solid var(--line);padding-top:8px}
+.cpTrend figcaption{font-size:12px;font-weight:600}
+.cpTrend svg{display:block;width:100%;height:auto;margin:3px 0}
+.cpTrend svg path{stroke:var(--line)}
+.cpTrend svg text{fill:var(--text);font-size:11px}
+.cpTrend svg g{fill:currentColor}
+.cpTrend polyline{stroke:currentColor;stroke-width:2;fill:none}
+.cpTrend .cpB polyline{stroke-dasharray:5 3}
+.cpScroll{overflow-x:auto}
+.cpScroll table,.cpScroll th{font-size:11.5px}
+.cpScroll th,.cpScroll td{background:none;padding:5px 4px}
+.cpRange{display:grid;grid-template-columns:auto minmax(26px,1fr) auto;gap:9px;align-items:center;font-size:12px}
+.cpRange+.cpRange{margin-top:5px}
+.cpBand{display:block;height:8px;position:relative;background:var(--line);border-radius:3px}
+.cpBand i{display:block;position:absolute;height:100%;min-width:2px;background:currentColor;border-radius:3px}
+.cpVoxel details{margin-top:6px}
+.cpItem{border-top:1px solid var(--line);padding:7px 0}
+.cpItem summary,.cpProtocol summary{font-weight:600;line-height:1.65}
+.cpItem small{float:right;margin-left:6px;font-weight:400}
+.cpItem summary span{display:block;clear:both;font-weight:400;color:var(--muted);margin-left:13px}
+.cpItem p,.cpProtocol p{font-size:12px;color:var(--text)}
+.cpPriority{background:var(--wash);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:5px 0 9px}
+#researchPane .cpPriority small{color:var(--blue);font-weight:600}
+@media(max-width:470px){
+ .cpOverview,.cpVoxel,.cpProtocol,.cpActions{padding:10px}
+ .cpArms{gap:5px}
+ .cpArm{padding:7px}
+ .cpArm span,.cpRange{font-size:11px}
+ .cpRange{gap:6px}
+ .cpItem small{display:block;float:none;margin-left:13px}
+ .cpTrend svg text{font-size:12px}
+}

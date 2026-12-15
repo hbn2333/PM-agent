@@ -1,0 +1,36 @@
+{
+  "api": 1,
+  "id": "axis-projection",
+  "name": "韧带方向导热投影",
+  "version": "1.0.0",
+  "layer": "micro",
+  "description": "由局部横观各向同性材料的两项导热率和夹角计算指定梯度方向的投影。用于核对方向映射。",
+  "inputs": [
+    {
+      "key": "axial",
+      "label": "轴向导热率",
+      "unit": "W/(m·K)",
+      "exclusiveMin": 0
+    },
+    {
+      "key": "transverse",
+      "label": "横向导热率",
+      "unit": "W/(m·K)",
+      "exclusiveMin": 0
+    },
+    {
+      "key": "angle",
+      "label": "主轴与温度梯度夹角",
+      "unit": "°",
+      "min": 0,
+      "max": 180
+    }
+  ],
+  "outputs": [
+    {
+      "key": "k_dir",
+      "label": "方向投影",
+      "unit": "W/(m·K)"
+    }
+  ]
+}

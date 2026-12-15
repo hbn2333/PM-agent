@@ -1,0 +1,67 @@
+.cuPanel{
+  --cu-bg:var(--bg);--cu-fg:var(--ink);--cu-dim:var(--text);--cu-faint:var(--wash);--cu-line:var(--line);
+  --cu-good:var(--blue);--cu-bad:var(--amber);--cu-hint:var(--soft);--cu-tint:var(--wash);
+  color:var(--cu-fg);background:var(--cu-bg);font-size:13px;overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;border-radius:6px
+}
+.cuPanel .between{flex-wrap:wrap;gap:2px 8px}
+.cuGoals,.cuInputs,.cuLayers,.cuMatrix,.cuCompare{display:grid;align-items:center}
+.cuGoals{grid-template-columns:repeat(3,minmax(0,1fr));border-radius:6px;background:var(--cu-tint);padding:8px 0;margin:10px 0 8px}
+.cuGoals>div{font-size:12px;color:var(--cu-dim);padding:0 14px}
+.cuGoals>div+div{border-left:1px solid var(--cu-line)}
+.cuGoals strong{display:block;font-size:17px;color:var(--cu-good);line-height:1.4}
+.cuNotice{font-size:12px;background:var(--cu-hint);color:var(--cu-bad);padding:6px 10px;border-radius:6px;margin-bottom:5px}
+.cuDim,.cuPanel label span,.cuKey span{font-size:12px;color:var(--cu-dim)}
+.cuInputs{grid-template-columns:repeat(4,minmax(0,1fr));gap:0 12px}
+.cuInputs.cuPcm{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cuPanel label,.cuPanel .cuSource{font-size:12.5px;color:var(--cu-fg)}
+.cuPanel input{margin-top:4px;padding:6px 8px;min-width:0;color:var(--cu-fg);background:var(--cu-bg);border-color:var(--cu-line)}
+.cuLayers{grid-template-columns:1fr 1.05fr;gap:8px 20px;padding:9px 12px;background:var(--cu-faint);border:1px solid var(--cu-line);border-radius:6px;margin:5px 0}
+.cuMatrix{grid-template-columns:24px 1fr 1.45fr;gap:7px 8px;text-align:center;font-size:12px}
+.cuMatrix input{margin:0}
+.cuMatrix span{line-height:1.35;color:var(--cu-dim)}
+.cuMatrix b,.cuKey b{font-size:13px}
+.cuMatrix b:first-of-type,.cuKey b:first-of-type{color:var(--cu-bad)}
+.cuMatrix b:last-of-type,.cuKey b:last-of-type{color:var(--cu-good)}
+.cuBoard,.cuMatrix{min-width:0}
+.cuKey{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:6px}
+#cuSketch svg{display:block;width:100%;height:63px;border-radius:5px}
+.cuEmpty{display:grid;place-items:center;min-height:84px;color:var(--cu-dim)}
+#cuSlider{display:block;min-height:20px;cursor:ew-resize;accent-color:var(--cu-good);border:0;padding:0;background:transparent}
+.cuAlert{font-size:12.5px;color:var(--cu-bad);padding:7px 0}
+.cuAlert:empty{display:none}
+.cuReport{border:1px solid var(--cu-line);padding:12px 15px;margin-block:12px}
+.cuCompare{grid-template-columns:minmax(72px,.56fr) repeat(2,minmax(0,1fr));gap:10px 20px;margin:10px 0}
+.cuCompare>b{color:var(--cu-dim);font-size:12px}
+.cuCompare small{color:var(--cu-good);background:var(--cu-tint);padding:2px 5px;font-size:11px;border-radius:4px;margin-left:5px}
+.cuMeasure>div{display:flex;align-items:baseline;justify-content:space-between;gap:2px 7px;flex-wrap:wrap;color:var(--cu-fg)}
+.cuMeasure{fill:currentColor}
+.cuMeasure b{color:currentColor;font-size:12px}
+.cuMet,.cuMet b{color:var(--cu-good)}
+.cuShort,.cuShort b{color:var(--cu-bad)}
+.cuTrack{fill:var(--cu-line)}
+.cuMeasure line{stroke:var(--cu-fg);stroke-width:2}
+.cuRange{padding-top:10px;border-top:1px solid var(--cu-line)}
+.cuRange svg,.cuMeasure svg{display:block;overflow:visible}
+.cuRange svg{margin-top:4px}
+.cuRange line{stroke:currentColor;stroke-width:3}
+.cuRange .cuBand{stroke:var(--cu-good);stroke-width:8;stroke-linecap:round}
+@media(max-width:670px){
+  .cuInputs,.cuInputs.cuPcm{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cuLayers{grid-template-columns:1fr;gap:8px}
+  .cuPanel .cuMatrix{grid-template-columns:24px 1fr 1.4fr}
+  .cuGoals>div{padding:0 7px}
+  .cuGoals strong{font-size:15px}
+  .cuCompare{gap:9px;grid-template-columns:56px repeat(2,minmax(0,1fr))}
+  .cuCompare small{display:block;width:fit-content;margin:2px 0 0}
+  .cuReport{padding:10px}
+}
+@media(max-width:460px){
+  .cuInputs{align-items:end}
+  .cuGoals{align-items:end}
+  .cuGoals>div{font-size:11px}
+  .cuGoals strong{font-size:13px}
+  .cuMeasure>div{flex-direction:column;line-height:1.4}
+  .cuMeasure b{font-size:11px}
+  .cuCompare{font-size:12px}
+}

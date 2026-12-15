@@ -1,0 +1,35 @@
+dialog:has(#matPanel){max-width:min(735px,94vw)}
+#matPanel,.matRefs,.matReport{overflow-wrap:anywhere}
+.matRow{display:flex;align-items:center;justify-content:space-between;gap:5px 14px;flex-wrap:wrap}
+.matTop{margin:14px 0}
+#matSearch{margin:8px 0 5px}
+.matCard{padding:12px 2px;border-bottom:1px solid var(--line)}
+.matCard summary,.matRefs summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.matCard summary{position:relative;list-style:none;padding-left:19px}
+.matCard summary::-webkit-details-marker{display:none}
+.matCard summary::before{content:"›";position:absolute;left:2px;color:var(--blue);font-size:18px;line-height:1.15}
+.matCard[open] summary::before{transform:rotate(90deg)}
+.matCard summary strong{color:var(--blue);white-space:nowrap}
+.matCard summary .matRow+span{font-size:12px;font-weight:400;color:var(--muted);margin-top:4px}
+.matCard p{margin:6px 0 6px 19px;white-space:pre-wrap}
+.matCard>small{display:block;margin-left:19px}
+.matEmpty{background:var(--wash);border-radius:6px;padding:22px 18px;text-align:center}
+.matEmpty p{font-size:13px;color:var(--muted);margin:7px auto 0;max-width:380px}
+.matPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.matPair label,.matPair input,.refLayer label,.refLayer select{min-width:0;max-width:100%}
+#matAdd label{margin:6px 0}
+#matAdd .actions{position:sticky;bottom:-22px;padding:12px 0;background:var(--bg);border-top:1px solid var(--line)}
+.matRefs,.matReport{border:1px solid var(--line);background:var(--wash);border-radius:6px;margin:12px 0;padding:10px 14px;font-size:13px}
+.matRefs summary{color:var(--blue)}
+.matRefs .matRow{margin-top:10px;justify-content:flex-start}
+.matRefs button{color:var(--blue)}
+.matRefs button:disabled,#matAdd button:disabled{opacity:.6;cursor:progress}
+.refLayer{border-top:1px solid var(--line);margin-top:6px;padding-top:3px}
+.refLayer select{text-overflow:ellipsis}
+#refResult{flex:1 1 220px}
+#labPane .matReport p{border-top:1px solid var(--line);padding:7px 0 0}
+@media(max-width:530px){
+  .matPair{grid-template-columns:minmax(0,1fr)}
+  .matCard summary .matRow{align-items:start;gap:2px;flex-direction:column}
+  .matRefs,.matReport{padding:10px}
+}

@@ -1,0 +1,28 @@
+{
+  "api": 1,
+  "id": "foam-pressure",
+  "name": "双层泡沫冷板压降初筛",
+  "version": "1.0.0",
+  "layer": "component",
+  "description": "用已有流向渗透率核对泵压预算。限等截面、串联穿流、单相线性 Darcy 区。附加损失含集流和界面，不含管路。",
+  "inputs": [
+    {"key":"flow","label":"目标流量","unit":"L/min","exclusiveMin":0,"fromDesign":"cooling.flow"},
+    {"key":"pump","label":"可用泵压差","unit":"kPa","min":0,"fromDesign":"cooling.pump"},
+    {"key":"other","label":"其余管路压降","unit":"kPa","min":0,"fromDesign":"cooling.other"},
+    {"key":"extra","label":"板内附加损失","unit":"kPa","min":0},
+    {"key":"area","label":"总迎流面积","unit":"cm²","exclusiveMin":0},
+    {"key":"mu","label":"动力黏度","unit":"mPa·s","exclusiveMin":0},
+    {"key":"l1","label":"第一层厚度","unit":"mm","exclusiveMin":0},
+    {"key":"k1","label":"第一层流向渗透率","unit":"m²","exclusiveMin":0},
+    {"key":"l2","label":"第二层厚度","unit":"mm","exclusiveMin":0},
+    {"key":"k2","label":"第二层流向渗透率","unit":"m²","exclusiveMin":0}
+  ],
+  "outputs": [
+    {"key":"speed","label":"表观速度","unit":"m/s","exclusiveMin":0},
+    {"key":"dp1","label":"第一层压降","unit":"kPa","exclusiveMin":0},
+    {"key":"dp2","label":"第二层压降","unit":"kPa","exclusiveMin":0},
+    {"key":"plate","label":"冷板估算压降","unit":"kPa","exclusiveMin":0},
+    {"key":"margin","label":"回路压差余量","unit":"kPa"},
+    {"key":"keq","label":"双层等效渗透率（不含附加损失）","unit":"m²","exclusiveMin":0}
+  ]
+}

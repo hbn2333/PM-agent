@@ -1,0 +1,104 @@
+[
+  {
+    "name": "方腔自然对流基准",
+    "category": "对流",
+    "path": "D:\\code\\LBM\\convection_fangqiang.cpp",
+    "summary": "两侧温差驱动方腔环流。固定格子参数，比较有无浮力时的温度、速度及密度。",
+    "evidence": "本轮仅验证 16×16 副本，补齐初始化及反弹后的周期同步。关闭浮力后温度最大误差 2.16×10⁻¹⁰，开启后冷热两侧反向流动。",
+    "status": "verified",
+    "related": [
+      "E:\\code\\pm_agent\\scripts\\verify_convection.py",
+      "E:\\code\\pm_agent\\docs\\local-convection.md",
+      "E:\\code\\pm_agent\\.runtime\\convection\\summary.json"
+    ]
+  },
+  {
+    "name": "泡沫碳 Y 向通流换热",
+    "category": "对流",
+    "path": "D:\\code\\MPI_Program\\carbon_convection\\main_linux_ZH.cpp",
+    "summary": "按分块掩膜和 Y 向入口速度求解流动与传热。输出速度分量、温度、密度、固相标记及速度模。",
+    "evidence": "静态核对 180×810×150 网格和 512 个分区。main_linux.cpp 也写入同名目录，但只有六列。未验证实际边界和物性。",
+    "status": "source",
+    "related": [
+      "D:\\code\\MPI_Program\\carbon_convection\\main_linux.cpp",
+      "D:\\code\\MPI_Program\\carbon_convection\\mpi_restore_carbconv.py",
+      "D:\\LBM-case\\carbon_convc9_ds3\\LBM_20000\\Proc0.dat"
+    ]
+  },
+  {
+    "name": "泡沫碳 X 向通流换热",
+    "category": "对流",
+    "path": "D:\\code\\MPI_Program\\carbon_convection\\main_linux_ZHx.cpp",
+    "summary": "输入分块掩膜，沿 X 方向设置出入口密度，输出七列速度与热流动场数据。",
+    "evidence": "现有源码为 820×100×100、512 个分区。carbon_convc2 的 320 个历史分区与之不同，须查原始配置。",
+    "status": "source",
+    "related": [
+      "D:\\code\\MPI_Program\\carbon_convection\\transferx_sub.py",
+      "D:\\code\\MPI_Program\\carbon_convection\\mpi_restore_carbconvx.py",
+      "D:\\LBM-case\\carbon_convc2\\LBM_300000\\Proc0.dat"
+    ]
+  },
+  {
+    "name": "泡沫碳通流历史算例 6",
+    "category": "对流",
+    "path": "D:\\code\\MPI_Program\\carbon_convection\\main_linux1.cpp",
+    "summary": "读入 dataconvection_carbon6_ds3 下的分区掩膜，输出三向速度、温度、密度及固相标记。",
+    "evidence": "源码要求 1024 个分区。编号 10000 和 100000 的档案分别有 1024 和 512 个文件，尚不能合并为连续时序。",
+    "status": "source",
+    "related": [
+      "D:\\LBM-case\\carbon_convc6_ds3\\LBM_10000\\Proc0.dat",
+      "D:\\LBM-case\\carbon_convc6_ds3\\LBM_100000\\Proc0.dat"
+    ]
+  },
+  {
+    "name": "瑞利–贝纳德对流基准",
+    "category": "对流",
+    "path": "D:\\code\\LBM\\conv_bb_direct.cpp",
+    "summary": "温差与 Z 向浮力驱动，单进程输出速度、温度、密度和壁面标记。另有 MPI 版本。",
+    "evidence": "只读核对。历史编号 200000 的 Proc.dat 有 60000 行、六列，符合单进程网格大小。未做收敛或临界参数检验。",
+    "status": "source",
+    "related": [
+      "D:\\LBM-case\\convection_rayleigh_bb3\\LBM_200000\\Proc.dat",
+      "D:\\code\\MPI_Program\\rayleigh_bernard\\mpi_natural_convection_rayleigh_linux1.cpp",
+      "D:\\code\\MPI_Program\\rayleigh_bernard\\mpi_restore_Rayleigh.py"
+    ]
+  },
+  {
+    "name": "并行方腔自然对流",
+    "category": "对流",
+    "path": "D:\\code\\MPI_Program\\square_cavity_convection\\mpi_natural_convection_fangqiang_linux.cpp",
+    "summary": "以分区掩膜定义方腔，输出各分区速度、温度、密度和固相标记。",
+    "evidence": "仅读取代码和目录。convc8_res 编号 200000 的 64 个分区符合源码进程数，仍需确认输入和模型版本。",
+    "status": "source",
+    "related": [
+      "D:\\code\\MPI_Program\\square_cavity_convection\\mpi_restore_convection.py",
+      "D:\\LBM-case\\mpi\\convc8_res\\LBM_200000\\Proc0.dat"
+    ]
+  },
+  {
+    "name": "泡沫碳历史对流场 9",
+    "category": "对流",
+    "path": "D:\\code\\MPI_Program\\carbon_convection\\mpi_restore_carbconv.py",
+    "summary": "定位 carbon_convc9_ds3 的场文件，保留七列原始数据。复用前检查方向、几何、载荷和单位。",
+    "evidence": "编号 20000 有 512 个连续分区。首末文件行数与 main_linux_ZH.cpp 一致，旧恢复脚本的默认尺寸不同。未重建全场。",
+    "status": "archive",
+    "related": [
+      "D:\\LBM-case\\carbon_convc9_ds3\\LBM_20000\\Proc0.dat",
+      "D:\\LBM-case\\carbon_convc9_ds3\\LBM_20000\\Proc511.dat",
+      "D:\\code\\MPI_Program\\carbon_convection\\main_linux_ZH.cpp"
+    ]
+  },
+  {
+    "name": "泡沫碳历史对流场 2",
+    "category": "对流",
+    "path": "D:\\code\\MPI_Program\\carbon_convection\\mpi_restore_carbconvx.py",
+    "summary": "定位 carbon_convc2 的 X 向历史场。恢复脚本默认使用 20×4×4 个分区。",
+    "evidence": "编号 300000 共有 320 个分区，首末文件均为 18125 行。与恢复脚本分块相符，未确认工况。",
+    "status": "archive",
+    "related": [
+      "D:\\LBM-case\\carbon_convc2\\LBM_300000\\Proc0.dat",
+      "D:\\LBM-case\\carbon_convc2\\LBM_300000\\Proc319.dat",
+      "D:\\code\\MPI_Program\\carbon_convection\\main_linux_ZHx.cpp"
+    ]
+  }
+]

@@ -1,0 +1,87 @@
+[
+  {
+    "name": "园区储热站 · 晚高峰补热",
+    "source": "演示数据 · 假设已有同温区整周期实测，允许弃热，初始状态为空。",
+    "spec": {
+      "kind": "storage",
+      "periods": [
+        {
+          "hours": 3,
+          "supply": 120,
+          "demand": 80
+        },
+        {
+          "hours": 2,
+          "supply": 40,
+          "demand": 80
+        }
+      ],
+      "efficiency": 0.8,
+      "limit": 40,
+      "capacity": 80,
+      "evidence": "tested"
+    }
+  },
+  {
+    "name": "设备冷却回路 · 冷板选型",
+    "source": "演示数据 · 假定两块样件均有同工况记录，泵可调。",
+    "spec": {
+      "kind": "cooling",
+      "load": 2,
+      "inlet": 25,
+      "max_temp": 65,
+      "flow": 10,
+      "pump": 50,
+      "other": 32,
+      "evidence": "tested",
+      "candidates": [
+        {
+          "name": "现有冷板",
+          "resistance": 0.018,
+          "drop": 22
+        },
+        {
+          "name": "分层泡沫铜冷板",
+          "resistance": 0.019,
+          "drop": 15
+        }
+      ]
+    }
+  },
+  {
+    "name": "余热回收 · 初步容量设计",
+    "source": "演示数据 · 仅有分时供需，尚无候选模块。",
+    "spec": {
+      "kind": "storage",
+      "efficiency": 0.8,
+      "evidence": "none",
+      "periods": [
+        {
+          "hours": 2,
+          "supply": 110,
+          "demand": 60
+        },
+        {
+          "hours": 2,
+          "supply": 20,
+          "demand": 50
+        },
+        {
+          "hours": 1,
+          "supply": 120,
+          "demand": 70
+        },
+        {
+          "hours": 2,
+          "supply": 35,
+          "demand": 65
+        }
+      ]
+    }
+  },
+  {
+    "name":"泡沫碳储热板 · 朝向比较",
+    "source":"演示数据 · 假设已获得指定填充态的三个主值。未引用本机裸泡沫结果。",
+    "spec":{"kind":"carbon","evidence":"filled","load":100,"hot_area":25,"limit":65,"kx":30,"ky":20,"kz":10}
+  }
+]

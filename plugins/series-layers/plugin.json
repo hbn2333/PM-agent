@@ -1,0 +1,58 @@
+{
+  "api": 1,
+  "id": "series-layers",
+  "name": "分层热阻与层序对照",
+  "version": "1.0.0",
+  "layer": "component",
+  "description": "检验稳态一维等截面导热下，交换两层顺序是否影响总热阻。热导率需要对应同一介质状态。",
+  "inputs": [
+    {
+      "key": "a",
+      "label": "第一层厚度",
+      "unit": "mm",
+      "exclusiveMin": 0
+    },
+    {
+      "key": "ka",
+      "label": "第一层等效热导率",
+      "unit": "W/(m·K)",
+      "exclusiveMin": 0
+    },
+    {
+      "key": "b",
+      "label": "第二层厚度",
+      "unit": "mm",
+      "exclusiveMin": 0
+    },
+    {
+      "key": "kb",
+      "label": "第二层等效热导率",
+      "unit": "W/(m·K)",
+      "exclusiveMin": 0
+    },
+    {
+      "key": "area",
+      "label": "传热面积",
+      "unit": "cm²",
+      "exclusiveMin": 0
+    },
+    {
+      "key": "contact",
+      "label": "装配与层间总接触热阻",
+      "unit": "K/W",
+      "min": 0
+    }
+  ],
+  "outputs": [
+    {
+      "key": "ab",
+      "label": "A 在前",
+      "unit": "K/W"
+    },
+    {
+      "key": "ba",
+      "label": "B 在前",
+      "unit": "K/W"
+    }
+  ]
+}

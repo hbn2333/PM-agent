@@ -1,0 +1,4 @@
+# Optional numerical tools, tested on Windows x64 with CPython 3.13.5.
+# The local workbench and storage / cooling design checks use the standard library.
+numpy==2.2.5
+scipy==1.18.0

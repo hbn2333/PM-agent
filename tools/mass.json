@@ -1,0 +1,116 @@
+[
+  {
+    "name": "干态氧传质 · TRT",
+    "category": "传质",
+    "path": "E:\\code\\research2\\deliverables\\hsc7_dry_fullslice_lbm_20261112\\src\\oxygen_lbm.cpp",
+    "summary": "二维相标与反应强度 → 净耗氧、浓度场、气相与离聚物阻力、界面反应阻力。四相输入，不接收水相。",
+    "evidence": "本轮编译运行两组 3×6 平板，通量最大相对误差 1.86×10⁻⁸，质量、功和阻力加和通过。",
+    "status": "verified",
+    "related": [
+      "E:\\code\\research2\\deliverables\\hsc7_dry_fullslice_lbm_20261112\\tests\\test_physics.py",
+      "E:\\code\\research2\\deliverables\\hsc7_dry_fullslice_lbm_20261112\\README_运行说明.md",
+      "E:\\code\\research2\\deliverables\\hsc7_dry_fullslice_lbm_20261112\\cases.csv"
+    ]
+  },
+  {
+    "name": "水膜与氧输运 · MRT",
+    "category": "传质",
+    "path": "E:\\code\\research2\\results\\hsc7_saturation_sensitivity_20261110\\strong_lbm\\oxygen_lbm.cpp",
+    "summary": "二维相标 0–4 与反应强度 → 净耗氧和各相耗散。水相分布须显式指定，不能仅由相对湿度确定。",
+    "evidence": "本轮编译运行两种反应强度的干、湿平板共四组，通量最大相对误差 2.29×10⁻⁹，阻力加和通过。",
+    "status": "verified",
+    "related": [
+      "E:\\code\\research2\\results\\hsc7_saturation_sensitivity_20261110\\strong_lbm\\check_and_compare.py",
+      "E:\\code\\research2\\results\\hsc7_saturation_sensitivity_20261110\\strong_lbm\\slab_verification.json",
+      "E:\\code\\research2\\results\\hsc7_saturation_sensitivity_20261110\\strong_lbm\\matched_resistance_budgets.csv"
+    ]
+  },
+  {
+    "name": "孔隙与离聚物传质反应 · MPI",
+    "category": "传质",
+    "path": "E:\\code\\pemfc_mass_diffusion\\Final\\src\\LBM_csr.cpp",
+    "summary": "分块相标与物性 → 各进程浓度和相标。支持孔隙、离聚物、碳和铂。反应、溶解与几何参数编译时指定。",
+    "evidence": "本轮 1 进程、8×12×1，两组末帧浓度与相标检查通过。四相第 10 步有 16 个负值。所列历史整片计算未通过原收敛判据。",
+    "status": "verified",
+    "related": [
+      "E:\\code\\pemfc_mass_diffusion\\Final\\scripts\\hsc7_slice_prepare.py",
+      "E:\\code\\pemfc_mass_diffusion\\Final\\scripts\\monitor_lbm_case.py",
+      "E:\\code\\pemfc_mass_diffusion\\Final\\output\\hsc7_slice_z107_pady2_px12py16_csr_daN15170\\analysis\\summary.md"
+    ]
+  },
+  {
+    "name": "瞬时 Henry 平衡 · MPI 切片",
+    "category": "传质",
+    "path": "E:\\code\\research2\\deliverables\\hsc7_henry_net_cloud_20261106\\src\\LBM_csr_henry.cpp",
+    "summary": "分块截面与工况表 → 孔隙和离聚物瞬时平衡条件下的铂边界净耗氧。与有限溶解阻力版本分开使用。",
+    "evidence": "核对源码与含 19 个工况的运行说明。未执行集群脚本。",
+    "status": "source",
+    "related": [
+      "E:\\code\\research2\\deliverables\\hsc7_henry_net_cloud_20261106\\README.md",
+      "E:\\code\\research2\\deliverables\\hsc7_henry_net_cloud_20261106\\cases.csv"
+    ]
+  },
+  {
+    "name": "纯扩散边界基准",
+    "category": "传质",
+    "path": "E:\\code\\pemfc_mass_diffusion\\pure_diffusion_boundary_test\\LBM.cpp",
+    "summary": "两端定浓度边界 → 无反应扩散场。适合在加入跨相传质前检查边界和分块拼接。",
+    "evidence": "历史第 50000 步有 64 个分块数据文件，本轮只读核对。",
+    "status": "archive",
+    "related": [
+      "E:\\code\\pemfc_mass_diffusion\\pure_diffusion_boundary_test\\mpi_look.py",
+      "E:\\code\\pemfc_mass_diffusion\\pure_diffusion_boundary_test\\diffusion\\LBM_50000"
+    ]
+  },
+  {
+    "name": "一阶表面反应 · Robin 边界",
+    "category": "传质",
+    "path": "E:\\code\\pemfc_mass_diffusion\\reaction_diffusion_test\\LBM_robin_48.cpp",
+    "summary": "一阶表面反应系数与固定几何 → 界面浓度和扩散场。保留 Kr 为 0.06 和 0.006 的两个版本。",
+    "evidence": "历史 diffusion48 第 100000 步有 48 个分块数据文件，本轮未运行。",
+    "status": "archive",
+    "related": [
+      "E:\\code\\pemfc_mass_diffusion\\reaction_diffusion_test\\LBM_robin_4dot8.cpp",
+      "E:\\code\\pemfc_mass_diffusion\\reaction_diffusion_test\\mpi_look_48.py",
+      "E:\\code\\pemfc_mass_diffusion\\reaction_diffusion_test\\diffusion48\\LBM_100000"
+    ]
+  },
+  {
+    "name": "跨相分配 · Henry 基准",
+    "category": "传质",
+    "path": "E:\\code\\pemfc_mass_diffusion\\cross_interface_mass_transport_test\\LBM_cross_H10.cpp",
+    "summary": "固定分配系数 → 两相浓度剖面。可在不启用表面反应时检查界面跳跃。",
+    "evidence": "历史 H=10 第 100000 步有 48 个分块数据文件，本轮未运行。",
+    "status": "archive",
+    "related": [
+      "E:\\code\\pemfc_mass_diffusion\\cross_interface_mass_transport_test\\mpi_look_henry_all.py",
+      "E:\\code\\pemfc_mass_diffusion\\cross_interface_mass_transport_test\\csdiffusion_H10\\LBM_100000"
+    ]
+  },
+  {
+    "name": "有限溶解阻力基准",
+    "category": "传质",
+    "path": "E:\\code\\pemfc_mass_diffusion\\csLBM_kdis_test\\LBM_cross_k02H10.cpp",
+    "summary": "H 和有限溶解参数 → 跨界面浓度剖面。文献图例标尺与物理单位需分别核对。",
+    "evidence": "已核对 H=10、kdis=0.2 源码与历史第 100000 步的 48 个分块文件，本轮未运行。",
+    "status": "archive",
+    "related": [
+      "E:\\code\\pemfc_mass_diffusion\\csLBM_kdis_test\\mpi_look_kdis.py",
+      "E:\\code\\pemfc_mass_diffusion\\csLBM_kdis_test\\csdiffusion_k02H10\\LBM_100000",
+      "E:\\code\\pemfc_mass_diffusion\\csLBM_kdis_test\\kdis单位换算与文献标尺说明.md"
+    ]
+  },
+  {
+    "name": "跨相传质与反应基准 · MS-MPI",
+    "category": "传质",
+    "path": "E:\\code\\pemfc_mass_diffusion\\csLBM_reaction_test\\LBM_csr_msmpi.cpp",
+    "summary": "反应强度、分配系数与溶解参数 → 浓度场与反应量。图例参数映射只适用于对应基准。",
+    "evidence": "历史 R10、DaLabel1e3 第 100000 步有 8 个分块文件。版本与 Final 目录主程序不同，本轮未运行。",
+    "status": "archive",
+    "related": [
+      "E:\\code\\pemfc_mass_diffusion\\csLBM_reaction_test\\mpi_look_reaction.py",
+      "E:\\code\\pemfc_mass_diffusion\\csLBM_reaction_test\\interface_resistance_audit\\README.md",
+      "E:\\code\\pemfc_mass_diffusion\\csLBM_reaction_test\\csr_bestmap_R10_DaLabel1e3\\LBM_100000"
+    ]
+  }
+]

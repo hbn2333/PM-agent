@@ -1,0 +1,33 @@
+{
+  "api": 1,
+  "id": "round-tube",
+  "version": "1.0.0",
+  "layer": "component",
+  "name": "直圆管层流压降",
+  "description": "由流量、管内截面积、管长与流体物性估算沿程压降，检查雷诺数并用两种等价公式交叉核算。",
+  "inputs": [
+    {"key":"flow_l_min","label":"体积流量","unit":"L/min","exclusiveMin":0,"fromDesign":"research.general-flow.flow_l_min"},
+    {"key":"area_cm2","label":"管内流通面积","unit":"cm²","exclusiveMin":0,"fromDesign":"research.general-flow.area_cm2"},
+    {"key":"length_mm","label":"直管段长度","unit":"mm","exclusiveMin":0,"fromDesign":"research.general-flow.length_mm"},
+    {"key":"viscosity_mpa_s","label":"动力黏度","unit":"mPa·s","exclusiveMin":0,"fromDesign":"research.general-flow.viscosity_mpa_s"},
+    {"key":"density_kg_m3","label":"流体密度","unit":"kg/m³","exclusiveMin":0,"fromDesign":"research.general-flow.density_kg_m3"}
+  ],
+  "outputs": [
+    {"key":"diameter_mm","label":"管内径","unit":"mm","exclusiveMin":0},
+    {"key":"speed","label":"截面平均流速","unit":"m/s","exclusiveMin":0},
+    {"key":"re","label":"雷诺数","unit":"1","exclusiveMin":0},
+    {"key":"drop","label":"沿程压降（Hagen–Poiseuille）","unit":"kPa","exclusiveMin":0},
+    {"key":"check","label":"沿程压降（Darcy–Weisbach）","unit":"kPa","exclusiveMin":0}
+  ],
+  "research": {
+    "quantity": "component_pressure_drop",
+    "output": "drop",
+    "when": {"path_model":["round"]},
+    "checks": [
+      {"kind":"range","output":"re","exclusiveMin":0,"max":2000},
+      {"kind":"agreement","output":"drop","reference":"check","rtol":1e-8,"atol":0}
+    ],
+    "assumptions": "单根等径光滑直圆管，不可压缩牛顿流体，恒定物性，稳态充分发展层流。忽略局部损失与重力压头，模型筛查范围为 0 < Re ≤ 2000。",
+    "cost": 2
+  }
+}

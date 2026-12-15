@@ -1,0 +1,43 @@
+.lnPanel{--ln-a:var(--blue);--ln-b:var(--amber);font-variant-numeric:tabular-nums;font-size:12.5px;line-height:1.65;color:var(--text);margin:12px 0 16px}
+.lnPanel>section,.lnChart{margin:0 0 14px}
+.lnPanel summary{font-weight:600}
+.lnPanel .between{flex-wrap:wrap;gap:3px 10px;align-items:baseline}
+.lnDecision,.lnPlan,.lnChart{border-radius:6px;border:1px solid var(--line);padding:12px 14px;background:var(--wash)}
+.lnDecision{background:var(--wash);color:var(--blue)}
+.lnDecision.lnWarn{background:var(--soft);border-color:var(--amber);color:var(--amber)}
+.lnDecision p:last-child,.lnPlan p{font-size:12px}
+.lnPlan{margin-top:8px}
+.lnPanel dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:9px 0 12px}
+.lnPanel dl:empty{display:none}
+.lnPanel dl div{background:var(--bg);border:1px solid var(--line);padding:6px 9px;border-radius:7px}
+.lnPanel dt{font-size:11.5px;color:var(--text)}
+.lnPanel dd{margin:0;font-size:14px;font-weight:600;color:var(--blue)}
+.lnChart figcaption{font-weight:650;font-size:14px;color:var(--ink)}
+.lnChart article{border-top:1px solid var(--line);display:grid;align-items:center;grid-template-columns:24% minmax(0,1fr);gap:4px 10px;margin-top:7px;padding:8px 0 2px;font-size:12px}
+.lnChart article>b{font-weight:600}
+.lnChart article small{grid-column:2;text-align:right}
+.lnChart article:last-of-type{margin-bottom:8px}
+.lnLoad{display:grid;align-items:center;gap:7px;grid-template-columns:1em minmax(0,1fr) 6.5em;color:var(--ln-a)}
+.lnLoad+.lnLoad{color:var(--ln-b);margin-top:3px}
+.lnA{color:var(--ln-a)}
+.lnB{color:var(--ln-b)}
+.lnLoad span:last-child{text-align:right;font-weight:600}
+.lnTrack{height:8px;background:var(--line);border-radius:2px}
+.lnBar{display:block;background:currentColor;height:100%;border-radius:2px}
+.lnTemperatures{font-size:12px;margin:7px 0 0}
+.lnScroll{overflow-x:auto}
+.lnScroll table,.lnScroll th{font-size:12px}
+.lnScroll th,.lnScroll td{padding:5px 4px;background:none;border-color:var(--line)}
+.lnScroll tbody th{white-space:normal;font-weight:600;color:var(--ink)}
+.lnReasons article{margin:6px 0;padding-top:7px;border-top:1px solid var(--line)}
+.lnReasons strong{font-size:12px;color:var(--blue)}
+.lnReasons p{font-size:12px;color:var(--text)}
+.lnChallenge{margin-top:15px;padding-top:12px;border-top:2px solid var(--line)}
+@media(max-width:470px){
+ .lnPlan,.lnDecision,.lnChart{padding:10px}
+ .lnPanel dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .lnScroll table,.lnScroll th{font-size:11.5px}
+ .lnScroll th,.lnScroll td{padding:5px 3px}
+ .lnChart article{grid-template-columns:minmax(0,1fr)}
+ .lnChart article small{grid-column:1}
+}

@@ -1,0 +1,2 @@
+# Plugin trust checks hash the original LF bytes.
+plugins/** text eol=lf

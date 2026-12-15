@@ -1,0 +1,50 @@
+.xpFactors{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+#rsForm .xpFactors .rsCheck{border:1px solid var(--line);padding:10px;margin:0;border-radius:8px;cursor:pointer}
+.xpFactors label:has(:checked){background:var(--wash)}
+.xpFactors small{display:block;font-weight:400}
+.xpLimits,.xpReview{padding:12px 0;margin-bottom:10px}
+.xpLimits{border-block:1px solid var(--line)}
+.xpLimits p{font-size:12px;color:var(--text)}
+.xpLimits b{color:var(--ink)}
+.xpChart{display:grid;gap:8px;margin:15px 0 6px;font-size:12px}
+.xpRow{display:grid;grid-template-columns:64px 1fr 47px;gap:4px;align-items:center;font-variant-numeric:tabular-nums}
+.xpRow b{text-align:right}
+.xpRow>div{height:10px;background:var(--line);position:relative}
+.xpRow i{display:block;height:100%}
+.xpRow em{position:absolute;top:-3px;height:16px;border-left:1.5px solid var(--amber)}
+.xpBase{background:var(--muted)}.xpPred{background:var(--blue)}.xpActual{background:var(--blue)}
+.xpOutcome .rsNote{margin-top:8px}
+.xpSupply{margin:12px 0}
+.xpSupply details{margin:8px 0;font-variant-numeric:tabular-nums}
+.xpSupply summary{color:var(--blue);font-weight:600}
+.xpSupply p{font-size:12px;line-height:1.6}
+.xpCandidate{border-bottom:1px solid var(--line);padding:8px 0;font-size:12px}
+.xpCandidate summary span{font-weight:600}
+.xpCandidate summary b{float:right;color:var(--blue)}
+.xpCandidate summary small{display:block;margin-left:13px}
+.xpCandidate+small{display:block;padding-top:9px}
+.xpAct{margin:8px 0 14px}
+.xpAct .link{text-align:left}
+.xpAct .btn.primary{margin-bottom:5px}
+.xpAct .rsAdvice p{font-size:12px}
+.xpAct summary{padding:4px 0}
+.iqBrief,.iqIdeas{margin-bottom:13px}
+.iqBrief pre{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wash);padding:10px}
+.iqItem,.iqArchive,.iqBrief details{padding:8px 0;border-top:1px solid var(--line)}
+.iqItem summary{font-weight:600}
+.iqItem summary small{float:right;font-weight:400}
+.iqItem p{font-size:12.5px}
+.iqItem b{color:var(--blue)}
+.iqItem .iqReason{color:var(--amber)}
+.iqMatch{margin:0 0 15px;padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:var(--wash)}
+.iqMatch p,.iqStart p{font-size:12px;color:var(--text)}
+.iqMatch .btn{margin-top:4px}
+.iqArms{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:11px 0 5px;font-variant-numeric:tabular-nums}
+.iqArm{display:grid;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--text)}
+.iqArm strong{font-size:18px;color:var(--ink)}
+.iqBest{border-color:var(--blue);background:var(--wash)}
+.iqBest strong{color:var(--blue)}
+#researchPane .iqLimit{margin-top:11px;padding-top:10px;border-top:1px solid var(--line);color:var(--ink)}
+@media(max-width:470px){.iqMatch{padding:12px}.iqArms{gap:6px}.iqArm{padding:8px}.iqArm strong{font-size:15px}.iqArm span{font-size:11px}}
+.iqArchive .iqBrief{margin-top:12px}
+@media(max-width:540px){.xpFactors{grid-template-columns:1fr}.xpFactors small{display:inline;margin-left:7px}}

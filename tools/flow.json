@@ -1,0 +1,53 @@
+[
+  {
+    "name": "平行板单相流基准",
+    "category": "流动",
+    "path": "D:\\code\\LBM\\Poiseuille_flow.cpp",
+    "summary": "恒定体力驱动的平行板流。输入通道尺寸、黏度与体力，输出轴向速度、密度和壁面标记。仅验证单相流。",
+    "evidence": "本轮在小网格副本中补做反弹后的周期同步。6000 步后速度剖面相对 L2 误差 0.1715%。原边界顺序未通过密度检查。",
+    "status": "verified",
+    "related": [
+      "E:\\code\\pm_agent\\scripts\\verify_flow.py",
+      "E:\\code\\pm_agent\\.runtime\\flow\\summary.json"
+    ]
+  },
+  {
+    "name": "泡沫碳单相渗透率",
+    "category": "流动",
+    "path": "D:\\code\\MPI_Program\\carbon_053\\permeability\\mpi_flow_permeability_linux.cpp",
+    "summary": "用分块体素与 y 向体力计算三维单相流场。后处理按全截面的方向速度估计渗透率，需复核样品、体素尺度及线性范围。没有整件压降曲线。",
+    "evidence": "只读核对 053 源码。当前配置为 512 个 MPI 分区，未提交任务。旧版串行 permeability.cpp 存在数组越界风险。",
+    "status": "source",
+    "related": [
+      "D:\\code\\MPI_Program\\carbon_053\\permeability\\compute_permeability.py",
+      "D:\\code\\MPI_Program\\carbon_053\\permeability\\mpi_restore_permeability.py",
+      "D:\\code\\LBM\\permeability.cpp"
+    ]
+  },
+  {
+    "name": "泡沫碳历史流场恢复",
+    "category": "流动",
+    "path": "D:\\code\\MPI_Program\\carbon_permeability\\mpi_restore_permeability.py",
+    "summary": "可定位编号 20000 的 320 个分区。保留原始方向速度、密度和固相标记后才能复核流动，旧脚本合并文件仅保留速度模。",
+    "evidence": "核对分区编号、总量和抽样数据。未重建全场，未确认对应体力与单位换算，不能将历史场当成可用的渗透率。",
+    "status": "archive",
+    "related": [
+      "D:\\LBM-case\\carbon\\permeability10_res\\LBM_20000\\Proc0.dat",
+      "D:\\LBM-case\\carbon\\permeability10_res\\LBM_20000\\Proc319.dat",
+      "D:\\code\\MPI_Program\\carbon_permeability\\mpi_flow_permeability_linux.cpp"
+    ]
+  },
+  {
+    "name": "双组分两相流基准",
+    "category": "流动",
+    "path": "E:\\code\\LBM_phase\\src\\two_phase.cpp",
+    "summary": "周期域内模拟双组分伪势流动。由初始几何与组分参数输出密度、混合速度及体相压力。适用于界面基准，未引入 PCM 熔化或冷板流阻。",
+    "evidence": "本轮编译独立副本，MRT 与动量自检通过。均匀场 8³ 跑 20 步、球滴 16³ 跑 50 步，末场均有限。未验证真实工质和表面张力精度。",
+    "status": "verified",
+    "related": [
+      "E:\\code\\LBM_phase\\README.md",
+      "E:\\code\\LBM_phase\\scripts\\run_benchmarks.py",
+      "E:\\code\\LBM_phase\\results\\equilibrium\\summary.json"
+    ]
+  }
+]

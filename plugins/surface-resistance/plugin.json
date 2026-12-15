@@ -1,0 +1,24 @@
+{
+  "api": 1, "id": "surface-resistance", "version": "1.0.0",
+  "name": "均温表面热阻", "layer": "component",
+  "description": "根据同工况的总传热系数和有效面积估算热阻，核对维持给定热负荷所需的温升。",
+  "inputs": [
+    {"key":"area","label":"有效换热面积","unit":"cm²","exclusiveMin":0,"fromDesign":"research.general-heat.area_cm2"},
+    {"key":"u","label":"总传热系数","unit":"W/(m²·K)","exclusiveMin":0,"fromDesign":"research.general-heat.htc_w_m2k"},
+    {"key":"load","label":"热负荷","unit":"kW","exclusiveMin":0,"fromDesign":"research.general-heat.load_kw"}
+  ],
+  "outputs": [
+    {"key":"r","label":"总热阻","unit":"K/W","exclusiveMin":0},
+    {"key":"from_flux","label":"热流密度折算热阻","unit":"K/W","exclusiveMin":0},
+    {"key":"rise","label":"表面温升","unit":"K","exclusiveMin":0}
+  ],
+  "research": {
+    "quantity":"hotspot_resistance", "output":"r", "cost":1,
+    "assumptions":"稳态均温表面。总传热系数 U 必须覆盖测点至参考端的全部热阻，并与给定面积及工况一致。温升复算只检查数值一致性。",
+    "when":{"thermal_model":["surface"]},
+    "checks":[
+      {"kind":"range","output":"rise","exclusiveMin":0},
+      {"kind":"agreement","output":"r","reference":"from_flux","rtol":1e-9,"atol":0}
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+.memReport{margin:0 0 13px;font-size:12px;line-height:1.6;color:var(--text);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.memReport b,.memReport strong{color:var(--ink)}
+.memReport .memWarning{color:var(--amber)}
+.memReport a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+.memLine{display:flex;align-items:baseline;justify-content:space-between;gap:2px 9px;flex-wrap:wrap}
+.memHistory{border-left:3px solid var(--rule);padding-left:10px}
+.memHistory ul{list-style:none;margin:5px 0;padding:0}
+.memHistory li{border-top:1px solid var(--line);padding:5px 0}
+.memHistory details,.memNote{margin-top:5px}
+.memNote{color:var(--text)}
+.memPressure{background:var(--wash);border:1px solid var(--line);padding:10px 12px;border-radius:6px}
+.memHistory+.memPressure{margin-top:12px}
+.memPressure>.memLine:first-child b{font-size:14px}
+.memBars{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 9px;margin:9px 0}
+.memRow{display:contents}
+.memRow b{text-align:right;overflow-wrap:anywhere}
+.memTrack{height:7px;align-self:center;background:var(--line)}
+.memTrack i{display:block;height:100%;background:var(--blue)}
+.memRow+.memRow i{background:var(--muted)}
+@media(max-width:500px){
+  .memBars{grid-template-columns:auto minmax(0,1fr);gap:2px 6px}
+  .memTrack{grid-column:1/-1;margin-bottom:4px}
+  .memRow{display:grid;grid-template-columns:subgrid;grid-column:1/-1}
+  .memRow b{grid-area:1/2}
+}

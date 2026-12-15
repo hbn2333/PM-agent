@@ -1,0 +1,56 @@
+#left .lab-nav{padding:0 12px 13px;border-bottom:1px solid var(--line);margin-bottom:5px}
+#left .lab-nav button{width:100%;justify-content:flex-start;padding:7px 12px;gap:10px;font-size:13px;color:var(--text)}
+#left .lab-nav svg{color:var(--muted)}
+dialog:has(#labPane){max-width:min(790px,95vw);padding:22px 26px}
+.lab-context{color:var(--muted);font-size:12.5px;margin-top:4px}
+.lab-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:4px 22px;border-bottom:1px solid var(--line);margin:14px 0}
+.lab-tabs button{padding:8px 3px}.lab-tabs button:last-child{margin-left:auto}
+.labGroups,.labRows,.sparkGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.labGroups{margin:10px 0 14px}
+.labGroup,.spark{border-radius:6px;border:1px solid var(--line);padding:14px;font-size:13px;background:var(--bg);min-width:0}
+.labGroup{padding:11px 8px 6px}
+.labGroup>.between{padding:0 7px 9px;margin-bottom:3px;border-bottom:1px solid var(--line)}
+.labRows{gap:2px 10px}
+.labRow{width:100%;min-width:0;justify-content:flex-start;text-align:left;overflow-wrap:anywhere;font-size:13px;padding:6px 8px}
+.labRow>span:first-child{flex:1;min-width:0}
+.labRow small{display:block;margin-top:2px;color:var(--text)}
+.labRow:hover,.labRow:focus-visible,.labFold summary:hover,#labPane .chip.sel{color:var(--blue);background:var(--wash)}
+.labRow::after{content:"";width:6px;height:6px;transform:rotate(45deg);border:solid var(--muted);border-width:1.5px 1.5px 0 0;flex-shrink:0;margin-right:3px}
+.labFold summary{padding:10px 14px;background:var(--wash);border-radius:7px}
+.labFold .labRows{padding:5px 8px}
+.labSamples{margin-top:8px}
+#labForm:has(#analysisField option[value="phase"]:checked) .labSamples [data-act="lab/sample:monitor"],
+#labForm:has(#analysisField option[value="phase"]:checked) .labSamples [data-act="lab/sample:monitor-drift"]{display:none}
+.recordRow{display:flex;justify-content:space-between;text-align:left;padding:12px 8px;width:100%;border-bottom:1px solid var(--line);border-radius:0}
+#labPane .actions{flex-wrap:wrap}#labPane .row{flex-wrap:wrap}
+#labPane code{display:block;max-height:155px;padding:8px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;background:var(--wash);border-radius:6px;font-size:12px}
+#labPane p{margin:8px 0}#labPane .checkrow.amber{background:var(--soft);color:var(--amber)}
+#labPane .next{margin:13px 0;padding:10px 12px;border-left:3px solid var(--blue);background:var(--wash);font-size:13px}
+#labPane .checkrow p{margin:4px 0}#labPane .scrollTable{margin:12px 0}#labPane th,#labPane td{padding:9px 10px}
+#labPane .pill{white-space:nowrap}.spark svg{width:100%}
+#labForm label:has(select){min-width:100px}
+#labPane .from-design{padding:8px 12px;border-radius:7px;background:var(--wash);color:var(--blue);font-size:12px}
+#labForm .grid input{width:100%;min-width:0}
+#labForm label{margin:6px 0}
+#labForm .actions,#recordView .actions{position:sticky;bottom:-22px;z-index:1;background:var(--bg);border-top:1px solid var(--wash);padding:10px 0;margin:12px 0 -10px}
+#labForm .actions{bottom:-15px}
+#labForm #logs{height:104px}
+@media(min-width:340px) and (max-width:535px){
+ #labForm:has(#analysisField) .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+}
+#labPane .lab-context,#labPane p{overflow-wrap:anywhere}
+#labPane .caseName{margin-left:10px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.pilotPath,.pilotProgress{background:var(--wash);border-radius:6px;padding:13px 15px;margin:12px 0;font-size:13px}
+.pilotPath>div{display:flex;align-items:baseline;gap:9px;margin-top:8px}
+.pilotPath span{background:var(--line);border-radius:50%;color:var(--blue);min-width:21px;line-height:21px;text-align:center}
+.pilotSteps{display:flex;gap:5px;margin:12px 0}
+.pilotSteps i{flex:1;height:5px;border-radius:6px;background:var(--line)}
+.pilotSteps i.done{background:var(--blue)}.pilotSteps i.active{background:var(--blue)}
+.pilotRow{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+#labPane details summary{cursor:pointer}
+.cuEntry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;font-size:14px;margin-top:10px}
+.cuEntry .btn{color:var(--blue);border-color:var(--rule)}
+#labPane details{margin-top:12px}
+#labPane #recordView>.actions{gap:6px}#labPane #recordView>.actions button{padding-inline:10px}
+@media(max-width:620px){#recordView .actions{bottom:-15px}#labPane .actions button{padding:6px 8px}}
+@media(max-width:620px){.labGroups,.labRows,.sparkGrid{grid-template-columns:minmax(0,1fr)}.lab-tabs{gap:4px 9px}.lab-tabs button:last-child{margin-left:0}.lab-tabs button{font-size:12px}dialog:has(#labPane){padding:15px}#labPane .between{flex-wrap:wrap}}

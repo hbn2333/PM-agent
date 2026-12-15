@@ -1,0 +1,52 @@
+#left .pmVersion{font:11px var(--mono);color:var(--muted);margin-left:1px;letter-spacing:0}
+#left .bottom button{justify-content:flex-start}
+.pmStudy{line-height:1.7;overflow-wrap:anywhere}
+.pmStudy h1{font-size:21px;margin-bottom:12px}
+.pmStudy p,.pmDown p{font-size:13px;color:var(--text);margin:4px 0 0}
+.pmAnswer{margin:15px 0;padding:4px 15px;border-left:2px solid var(--accent)}
+.pmDown{font-size:13px;margin:16px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
+.pmDown p{color:var(--muted)}
+.pmAnswer b{font-size:15px;color:var(--ink)}
+.pmFollow,.pmProjectActions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pmChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.pmChoices .btn:only-child{grid-column:1/-1}
+@media(max-width:465px){.pmChoices{grid-template-columns:1fr}}
+.pmFacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:9px;margin-bottom:12px}
+.pmFacts>div{border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+.pmFacts strong{display:block;font-size:14px}
+.pmScope{margin:15px 0}
+.pmMethods,.pmFollow,.pmProjectActions{margin-top:15px}
+.pmMethods h3{padding:6px 0}
+.pmMethod{padding:9px 0;border-top:1px solid var(--line)}
+.pmMethod p{margin-top:2px;font-size:12px}
+.pmFollow .row{flex-wrap:wrap}
+.pmStudy .btn,.pmDown .btn{font-size:13px}
+.pmOrigin{margin-bottom:13px}
+.pmLast{margin-bottom:14px;padding:12px 15px;background:var(--wash);border-radius:6px;font-size:13px}
+.pmLast .between{flex-wrap:wrap}
+.pmLast .link{white-space:nowrap}
+.pmCapability,.pmAudit{border-block-start:1px solid var(--line);padding:12px 0}
+.pmCapability .between,.pmAudit .between{flex-wrap:wrap}
+.pmCapability .between b,.pmEstimate b{font-size:14px;color:var(--blue)}
+.pmCapability ul{margin:2px 0 7px;padding-inline-start:18px;color:var(--text)}
+.pmCapability li::marker{color:var(--muted)}
+.pmCapability p+*,.pmCapability small+details{display:block;margin-top:8px}
+.pmCapability .kv{border-block-start:1px solid var(--line)}
+.pmCapability a,.pmAudit a{font-size:12px;text-underline-offset:3px}
+.pmAlternatives{margin:0 0 10px}
+.pmAlternatives .pmCapability .between b{font-size:13px;color:var(--text)}
+.pmCheck{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}
+.pmCheck span{grid-row:2;grid-column:1/-1;color:var(--text)}
+.pmEstimate{margin:8px 0}
+.pmDecision{font:12px/1.6 var(--mono);color:var(--muted);margin:3px 0 8px}
+.pmDecision span{margin:0 9px;color:var(--accent)}
+.pmDecision p{font-size:12px;color:var(--text)}
+.pmFeedback{border:1px solid var(--line);background:var(--panel);padding:14px 16px;margin:15px 0;font-size:13px;border-radius:6px}
+.pmFeedback .between small{color:var(--accent)}
+.pmFeedback .kv{border-bottom:1px solid var(--line);margin-top:4px}
+.pmFeedback .kv .warnTxt{color:var(--amber)}
+.pmFeedback .link{margin-top:6px;padding-left:0}
+.pmReturns{padding:10px 0;border-block:1px solid var(--line)}
+.pmReturn{width:100%;display:grid;grid-template-columns:minmax(0,1fr);justify-content:start;text-align:left;padding:8px 10px;gap:3px;font-size:13px;overflow-wrap:anywhere}
+.pmReturn span{color:var(--blue)}
+@media(max-width:550px){.pmLog{display:none}.pmStudy h1{font-size:18px}.pmFacts{grid-template-columns:repeat(2,minmax(0,1fr))}.pmDown .btn{width:100%}}

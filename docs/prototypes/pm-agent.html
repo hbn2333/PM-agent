@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PM-Agent · 热系统设计工作台</title>
+<style>
+:root{--ink:#202a33;--muted:#69747e;--faint:#87909a;--line:#e4e7ea;--wash:#f5f7f8;--teal:#057965;--pale:#e0f2ed;--amber:#ad5a14;--nav:230px;--side:322px;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.65 "Segoe UI","Noto Sans SC","Microsoft YaHei",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;background:white}
+button,input,textarea,select{color:inherit;font:inherit}button,select{cursor:pointer}button{border:0;background:none;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:7px;transition:background .14s}button:hover{background:#101a2610}button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #239d83;outline-offset:2px}
+svg{display:block;flex-shrink:0}button svg{width:17px;height:17px}a{color:var(--teal)}
+h1,h2,h3,p{margin:0}h1{font-size:19px;line-height:1.55;letter-spacing:-.3px}h2{font-size:15px}h3{font-size:14px;font-weight:600}small,.sub{font-size:12px;color:var(--muted)}b,strong{font-weight:620}
+#app{display:grid;grid-template-columns:var(--nav) minmax(0,1fr) var(--side);height:100vh;height:100dvh;overflow:hidden}
+#app.leftOff{--nav:0px}#app.rightOff{--side:0px}
+aside{overflow:hidden;display:flex;flex-direction:column;min-width:0}
+#left{background:#f6f7f8;border-right:1px solid var(--line)}#right{border-left:1px solid var(--line);background:#fcfdfd}
+.bar{height:57px;flex-shrink:0;display:flex;align-items:center;gap:10px;white-space:nowrap;border-bottom:1px solid var(--line);padding:0 21px}
+#left .bar{font-weight:660;font-size:17px;letter-spacing:-.45px;border:0;height:67px}
+#left .bar svg{width:28px;height:28px}
+.spacer{flex:1}.row{display:flex;align-items:center;gap:8px}.between{display:flex;align-items:center;justify-content:space-between;gap:9px}.ico{width:30px;height:30px;color:#54606b;flex-shrink:0}.mobile{display:none}
+.btn{font-size:13px;padding:7px 13px;border:1px solid #dce0e3;background:#fff;font-weight:500;box-shadow:0 1px 2px #13213506}
+.primary{background:var(--teal);border:1px solid var(--teal);color:white}.primary:hover{background:#056453}
+.new{margin:0 15px 22px;padding:8px 12px;justify-content:flex-start;white-space:nowrap}
+.scroll{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#dfe4e6 transparent;flex:1}
+.projects{padding:0 11px}.sectionLabel{padding:4px 12px 11px;font-size:12px;font-weight:500;color:var(--muted)}
+.projects button,.bottom button{width:100%;justify-content:flex-start;padding:8px 10px;white-space:nowrap;gap:9px;font-size:13px}
+.projects .folder{font-weight:560}.folder svg{color:#68737d}.folder .arr{margin-left:auto;width:13px}.clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.projects .thread{width:calc(100% - 15px);margin:2px 0 12px 15px;color:#5d6874}
+.thread.active{background:#e0eeea;color:#116b5b;font-weight:550}
+.thread .tip{border-radius:50%;width:6px;height:6px;background:#108671;margin-left:auto}
+.bottom{margin:12px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted)}
+.group{display:flex;align-items:center;gap:10px;padding:12px 18px 18px;font-size:13px;white-space:nowrap}.group .avatar{background:#dfe5ea;color:#465767;width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
+main{min-width:0;min-height:0;display:flex;flex-direction:column}
+main .bar{font-size:13px;padding:0 17px;gap:11px}main .bar .sep{color:#adb5bd}
+.demo{font-size:11.5px;background:#f2f4f6;color:#63717d;border-radius:5px;padding:2px 7px;display:flex;align-items:center;gap:5px}.demo svg{width:14px}
+.conversation,.dock{max-width:836px;margin:0 auto;width:100%;padding-inline:clamp(24px,3.3vw,62px)}
+.conversation{padding-top:26px;padding-bottom:17px}
+.ask{max-width:88%;width:fit-content;margin:0 0 22px auto;background:#f1f3f5;border-radius:14px 14px 4px 14px;padding:11px 16px;line-height:1.75}
+.by{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:620;margin-bottom:9px}.by svg{width:21px;height:21px}.by small{font-weight:400;color:var(--faint);font-size:11.5px}
+.copy{margin-top:6px;color:#46505a;line-height:1.8}
+.frame{border:1px solid #dfe5e8;border-radius:12px;overflow:hidden;margin:17px 0 15px;background:white}
+.frame>.between{padding:14px 17px 5px;flex-wrap:wrap}
+.legend{font-size:11.5px;display:flex;align-items:center;gap:6px;color:#62717b}
+.legend i{display:inline-block;width:16px;height:2px;background:var(--teal)}
+.legend i.dash{height:0;border-top:2px dashed #5c6977;background:none;margin-left:7px}
+.frame .graph{width:100%;min-width:375px;font:12px "Segoe UI","Noto Sans SC","Microsoft YaHei",sans-serif}
+.chartScroll{overflow-x:auto;padding:4px 10px 0}
+.caption{background:#f9fafb;border-top:1px solid #e8ebed;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#52606d;font-size:12px}
+.link{font-size:12.5px;color:var(--teal);padding:3px 5px;white-space:nowrap}.link svg{width:14px;height:14px}
+.result{display:flex;align-items:flex-start;gap:10px;line-height:1.8}
+.result svg{margin-top:3px;color:var(--teal)}.result.warn svg{color:var(--amber)}
+.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:14px}
+.note{margin-top:14px;font-size:12.5px;background:#eff8f4;padding:10px 13px;color:#226751;border-radius:7px}
+.dock{padding-bottom:15px;background:white}.composer{padding:12px 13px 9px;border-radius:15px;border:1px solid #d9dfe3;box-shadow:0 3px 12px #2234440a,0 1px 2px #22334408}.composer:focus-within{border-color:#88bbae}
+.composer textarea{border:0;outline:0;width:100%;height:35px;resize:none;display:block;padding:0 3px;margin-bottom:6px;line-height:1.5}
+.composer textarea::placeholder{color:#8c959f}
+.chip{padding:4px 9px;border-radius:6px;color:#59636e;background:#f3f5f6;font-size:12px}
+.send{height:30px;width:30px;border-radius:50%}.send svg{width:18px;height:18px}
+.chatItem{margin-top:25px;border-top:1px solid var(--line);padding-top:20px}.chatItem p{white-space:pre-line}
+#right .bar{padding:0 21px;gap:23px}
+.tab{border-radius:0;height:100%;color:var(--muted);font-weight:500;font-size:13.5px;border-bottom:2px solid transparent;padding:2px 1px 0}
+.tab.sel{color:var(--ink);border-bottom-color:var(--teal)}.tab:hover{background:none;color:var(--teal)}
+.part{padding:20px 21px;border-bottom:1px solid var(--line)}
+.part:last-child{border:0}.part>.between{margin-bottom:12px}
+.kv{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:4px 0;font-size:13px;color:var(--muted)}
+.kv b{font-weight:550;color:var(--ink);text-align:right}
+select,input{border:1px solid #dce1e4;border-radius:7px;background:white;width:100%;padding:8px 9px;font-size:13px}
+.evidence{margin-top:9px;font-size:12.5px;color:#636e79;line-height:1.75}
+.steps{margin-top:14px}
+.step{position:relative;padding:0 0 17px 28px}
+.step:last-child{padding-bottom:0}
+.step:not(:last-child):before{content:"";position:absolute;width:1px;background:#dce4e3;left:9px;top:22px;bottom:2px}
+.step .status{position:absolute;left:0;top:1px;width:19px;height:19px;background:#dff2eb;color:#087460;display:grid;place-items:center;border-radius:50%}
+.step .status svg{width:13px;height:13px;stroke-width:2.4}
+.step.skip .status{background:#edf0f2;color:#7c8792}.step.warn .status{color:#a96016;background:#feeed7}
+.step b{font-size:13.2px;font-weight:550}.step.skip b{color:#707b86}.step p{font-size:12.3px;margin-top:3px;color:#6a7580;line-height:1.65}
+.part p+p{margin-top:9px}
+table{border-collapse:collapse;width:100%;margin-top:8px;font-size:13px;white-space:nowrap}td,th{border-top:1px solid var(--line);text-align:right;padding:12px 13px}td:first-child,th:first-child{text-align:left}th{font-size:12px;font-weight:500;color:var(--muted);background:#f8fafb}.okTxt{color:var(--teal)}.warnTxt{color:var(--amber)}
+dialog{max-width:min(460px,92vw);width:100%;color:inherit;border:1px solid var(--line);border-radius:15px;box-shadow:0 24px 80px #10212b20;padding:22px}
+dialog::backdrop,#shade{background:#1526324a}dialog h2{font-size:18px}dialog p{margin:12px 0;line-height:1.8}dialog label{display:block;margin:14px 0;font-size:13px}dialog select,dialog input{margin-top:6px}dialog .actions{justify-content:flex-end}.msg{color:var(--amber);font-size:12px}
+#shade{display:none}
+@media(min-width:1590px){:root{--nav:255px;--side:362px}.conversation,.dock{max-width:914px}}
+@media(max-width:1260px){:root{--nav:203px;--side:290px}.conversation,.dock{padding-inline:26px}.part{padding:18px 16px}.bar{padding-inline:14px}}
+@media(max-width:1080px){#app{grid-template-columns:minmax(0,1fr) var(--side)}#left{display:none;position:fixed;z-index:6;inset:0 auto 0 0;width:237px}#app.showNav #left,#app.showNav #shade{display:flex}#shade{position:fixed;inset:0;z-index:5}.mobile{display:inline-flex}.conversation,.dock{padding-inline:24px}}
+@media(max-width:815px){#app{grid-template-columns:minmax(0,1fr)}#right{display:none;position:fixed;z-index:6;inset:0 0 0 auto;width:min(343px,92%)}#app.showSide #right,#app.showSide #shade{display:flex}.conversation,.dock{padding-inline:19px}#right .bar{gap:14px}.conversation{padding-top:19px}#right .bar .ico{display:inline-flex!important}.ask{font-size:13px}h1{font-size:18px}.demo{font-size:11px}}
+@media(min-width:816px){#right .bar .ico{display:none}}
+@media(max-width:550px){main .bar{padding:0 9px;gap:6px}.proj,.sep{display:none}.conversation,.dock{padding-inline:14px}.by{margin-top:8px}.caption{flex-wrap:wrap}.chip{font-size:11px;padding:4px 7px}.graph{font-size:13px!important}.frame .graph{min-width:330px}.legend{font-size:11px}.frame>.between{padding:11px 12px 3px}.composer{padding:10px}.composer .row{gap:5px}.dock{padding-bottom:10px}.chartScroll{padding-inline:4px}.copy,.result{font-size:13.5px}td,th{padding:10px}.demo svg{display:none}}
+@media(max-height:790px){.conversation{padding-top:17px}.ask{margin-bottom:14px}.by{margin-bottom:6px}.copy{margin-top:4px}.frame{margin:12px 0}.actions{padding-top:10px}.composer textarea{height:26px;margin-bottom:4px}.dock{padding-bottom:10px}.part{padding-block:14px}.step{padding-bottom:13px}}
+@media(max-width:1080px){main .bar [data-act=nav]{width:auto;gap:5px;white-space:nowrap;color:#126a59;font-size:13px;padding:3px}main .bar [data-act=nav]::after{content:"项目"}}
+@media(max-width:815px){main .bar [data-act=side]{width:auto;gap:5px;white-space:nowrap;color:#126a59;font-size:13px;padding:3px}main .bar [data-act=side]::before{content:"设计依据"}}
+@media(max-width:490px){main .bar [data-act=side]::before{content:"依据"}.demo{font-size:10.5px;padding:2px 4px}main .bar{gap:4px}}
+</style>
+</head>
+<body>
+<div id="app"><div id="shade"></div><aside id="left"></aside>
+<main><header class="bar" id="header"></header><div id="feed" class="scroll"><div id="view" class="conversation"></div></div><div id="dock" class="dock"></div></main>
+<aside id="right"></aside></div><dialog id="modal"></dialog>
+<script>
+const $=id=>document.getElementById(id), paths={
+  nav:'M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 3v18',
+  side:'M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3v18',
+  plus:'M12 5v14M5 12h14',close:'M5 5l14 14M5 19L19 5',down:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',folder:'M3 5h7l2 2h8q1 0 1 1v10q0 2-2 2H5q-2 0-2-2zM3 10h18',
+  chat:'M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 3v-3q-1 0-1-2V6q0-2 2-2z',edit:'M4 16L16 4q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4',
+  tick:'M5 12l4 4 10-10',check:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',skip:'M5 12h14',warn:'M12 5v9M12 18v.2',info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 8v.1',
+  send:'M12 20V4M5 11l7-7 7 7',back:'M3 5v6h6M4 10a8 8 0 1 1 1 7',flask:'M9 3h6M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14h10',
+  list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1',arrow:'M4 12h16M14 6l6 6-6 6',group:'M15 21v-2a6 5 0 0 0-12 0v2M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 5q5 4 0 7M18 15q4 1 4 6'
+}
+const logo=`<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#087a67" fill-rule="evenodd" d="M16 1 29 8.5v15L16 31 3 23.5v-15zM15 6l-7 4 7 4 7-4zM7 13v8l7 4v-8zM18 17v8l7-4v-8z"/></svg>`
+function ic(name){return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`}
+function esc(str){return String(str).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
+const btn=(id,title,icon='',cls='btn')=>`<button type="button" class="${cls}" data-act="${id}">${icon?ic(icon):''}${title}</button>`, ico=(id,title,icon)=>`<button class="ico" type="button" title="${title}" aria-label="${title}" data-act="${id}">${ic(icon)}</button>`
+const base=[
+{type:0,project:'园区储热站',name:'晚高峰补热方案',value:40,ev:0},
+{type:1,project:'设备冷却回路',name:'冷板选型与复核',value:50,ev:0},
+{type:2,project:'复合储热板',name:'泡沫碳方向选择',value:0,ev:0}
+]
+let list,current,tab='facts',collapsed=new Set(),S,D
+function reset(){list=base.map(newCase);current=0;collapsed.clear();tab='facts'}
+function newCase(c){return {...c,history:[],chat:[],saved:false}}
+function chart(load){
+ const low=80-load,y=40+1.05*(120-low)
+ return `<div class="frame"><div class="between"><h3>供需曲线</h3><div class="legend"><i></i>可供热功率<i class="dash"></i>负荷需求</div></div>
+ <div class="chartScroll"><svg class="graph" viewBox="0 0 600 207" role="img" aria-label="14 到 17 时供热 120 千瓦，此后两小时供热 ${low} 千瓦，需求全程 80 千瓦">
+ <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="6" height="6" fill="#fff3e5"/><path d="M0 0V6" stroke="#efc89e" stroke-width="1.5"/></pattern></defs>
+ <g fill="#75828b"><text x="15" y="16">kW</text>${[120,80,40,0].map((n,i)=>`<path d="M51 ${40+i*42}H572" stroke="#e3e8eb" stroke-dasharray="3 3"/><text x="39" y="${44+i*42}" text-anchor="end">${n}</text>`).join('')}
+ ${[14,15,16,17,18,19].map((n,i)=>`<text x="${51+i*104}" y="190" text-anchor="middle">${n}:00</text>`).join('')}</g>
+ <path d="M51 40H363V82H51Z" fill="#ddf3ec"/><path d="M363 82H571V${y}H363Z" fill="url(#hatch)"/>
+ <path d="M51 40H363V${y}H571" stroke="#08866e" stroke-width="2.6" fill="none" stroke-linejoin="round"/>
+ <path d="M51 82H571" stroke="#566679" stroke-width="1.8" stroke-dasharray="6 4"/>
+ <g text-anchor="middle" font-size="14" font-weight="600"><text x="207" y="66" fill="#076b57">富余 120 kWh</text>
+ <rect x="405" y="${(y+82)/2-12}" width="116" height="24" fill="#fff3e5" rx="5"/><text x="463" y="${(y+82)/2+5}" fill="#a35811">缺口 ${load*2} kWh</text></g>
+ <path d="M51 166H571" stroke="#cfd8dd"/></svg></div>
+ <div class="caption">14:00–17:00 可充热　·　17:00–19:00 需放热${btn('edit','调整工况','edit','link')}</div></div>`
+}
+function thermal(s){
+ const v=s.value, need=v*2, full=s.ev===0,ok=full&&v===40
+ return {query:`根据园区的供需曲线，选一套能连续补热 2 小时的方案。优先看已有储热模块。`,
+ title:!full?'先补充整周期充放热曲线':ok?'现有模块 M-01 可以覆盖晚高峰':'单台 M-01 无法覆盖新的负荷',
+ copy:`晚高峰需要连续提供 ${v} kW，合计 ${need} kWh。`+(!full?'铭牌的 100 kWh 仅说明标称容量，能否在指定水温下持续放热还没有依据。':ok?'模块在相同水温下的整周期试验覆盖了这段负荷，可以直接安排充放热。':`这台模块最多提供 40 kW，还差 ${v-40} kW。`),
+ frame:chart(v),ok,
+ result:!full?'优先索取同一供回水温度下的充放热曲线和周期末状态。暂缓选型。':ok?'建议 14:30 开始充热，17:00 切换到放热。到 19:00 完成供热并恢复初始状态，无需再做孔尺度计算。':`单台方案缺 ${need-80} kWh。先检查调峰热源或其他模块的组合能否填补缺口，再判断是否需要开发部件。`,
+ rows:[['供热需求','80 kW'],['前 3 小时供热','120 kW'],['后 2 小时供热',`${80-v} kW`],['需补热量',need+' kWh']],
+ evidence:['M-01 · 整周期试验','M-01 · 仅铭牌容量'],
+ source:full?'同温区试验。充热 40 kW × 2.5 h，放热上限 40 kW，可持续 2 h。损耗已计入。':'仅有标称容量 100 kWh，缺可用容量、功率曲线、测试温区和初末状态。',
+ steps:[['ok','系统供需',`缺口 ${v} kW，持续 2 小时。`],[full?'ok':'warn','部件能力',full?'已有完整充放热记录。':'请补充整周期试验。'],[ok?'ok':'warn','系统复核',!full?'温度和功率尚未验证。':ok?'温度、功率和周期末状态均满足。':`功率仍差 ${v-40} kW。`],['skip','材料与孔尺度',ok?'已有部件满足要求。':'先核实部件或系统方案。']],
+ checks:[`14:00–17:00 富余 (120 − 80) × 3 = 120 kWh，假设允许弃热。`,`17:00–19:00 缺热 (80 − ${80-v}) × 2 = ${need} kWh。`,...(full?['试验中模块吸热 100 kWh，放热 80 kWh。两者相差的 20 kWh 是周期损失，前半小时另有 20 kWh 余热未利用。','要求供回水温度、初始状态及切换顺序均与测试相符。假设无额外管路损失。']:['从铭牌不能推出指定温度下的放热功率。'])],
+ why:'现在要核对的是部件能否按时交付热量。'+(ok?'完整试验已经回答了这个问题。':'应先补部件性能或其他调峰方案。')+' 只有部件设计受未知孔结构参数制约，才考虑 LBM。',
+ askMore:ok?'保留 M-01 的整周期试验记录和适用水温即可。如果水温或负荷改变，需要重新核对。':full?'需要补充可调热源能力及备选模块曲线，重新核对充热窗口。':'索取同温区的充放热功率、可用热量和周期末储热状态。',decision:ok?'选用 M-01':'记录待办'}
+}
+function cooling(s){
+ const p=s.value,b=p-32,reuse=b>=22,known=s.ev===0,graded=!reuse&&known,ok=reuse||graded&&b>=15
+ const row=(name,r,t,k)=>`<tr><td>${name}</td><td>${r}</td><td>${t} °C</td><td>${k} kPa</td><td class="${k<=b?'okTxt':'warnTxt'}">${k<=b?'满足':'超出 '+(k-b)+' kPa'}</td></tr>`
+ return {query:`不加储热材料。泵在 10 L/min 时最多提供 ${p} kPa，冷板能不能控制住 2 kW 的热负荷？`,ok,
+ title:reuse?'现有冷板就能满足回路要求':!known?'现有冷板超压，需核对分层方案':ok?'分层泡沫铜冷板满足两项约束':'两块冷板都超出了压降预算',
+ copy:`管路需要 32 kPa，留给冷板的压降只有 ${b} kPa。入口 25 °C，热点上限 65 °C，允许的热阻不超过 0.020 K/W。`,
+ frame:`<div class="frame"><div class="between"><h3>定流量工况核对</h3><small>10 L/min</small></div><div style="overflow:auto"><table><thead><tr><th>冷板</th><th>热阻 K/W</th><th>热点</th><th>压降</th><th>复核</th></tr></thead><tbody>${row('现有冷板','0.018',61,22)}${graded?row('分层泡沫铜','0.019',63,15):!reuse?'<tr><td>分层泡沫铜</td><td colspan="4">缺少整件工况数据</td></tr>':''}</tbody></table></div><div class="caption">泵压上限 ${p} kPa　·　冷板预算 ${b} kPa${btn('edit','调整泵压','edit','link')}</div></div>`,
+ result:reuse?`按给定值，回路需要 54 kPa。优先复用现有冷板。${p===54?'此时泵压余量为零，若需要设计余量，应继续比较。':'不必开发梯度结构。'}`:!known?s.ev===1?'用各层已有参数筛选均匀和分层方案。先估算热点与压降，必要时再做部件仿真。不用重复提取等效参数。':'只补层间过渡区的压降。优先测叠层件，必要时用局部 LBM 估算。其余分层数据继续沿用。':ok?`回路共需 47 kPa，泵压余量 ${p-47} kPa，热点余量 2 °C。若试验误差可改变判断，应先复测。`:'先排查能否降低管路损失或更换冷板。当前两个候选都无法维持目标流量。',
+ rows:[['入口温度 / 热负荷','25 °C / 2 kW'],['热点上限','65 °C'],['泵压上限',p+' kPa'],['冷板压降预算',b+' kPa']],
+ evidence:['分层冷板 · 样件试验','泡沫铜 · 各层等效参数','泡沫铜 · 缺过渡区压降'],
+ source:'现有冷板已有同工况测试。'+['分层样件也有相同安装、冷却液和流量下的测试结果。','备选材料有各层导热与流阻数据，尚未比较整件方案。','分层流动阻力已有依据，但层间附加压降可能改变选型。'][s.ev],
+ steps:[['ok','系统约束',`冷板压降 ≤ ${b} kPa。`],[reuse?'ok':'warn','现有冷板',reuse?'两项约束都满足。':`目标流量下超出 ${22-b} kPa。`],[reuse?'skip':ok?'ok':'warn','梯度泡沫铜',reuse?'优先复用，跳过新方案。':known?'对照分层样件试验。':s.ev===1?'用已有参数筛选层序与厚度。':'补充过渡区数据。'],[ok?'ok':'warn','回路复核',ok?`所需泵压 ${reuse?54:47} kPa。`:known?'当前候选均不可行。':'证据不足，暂不选型。']],
+ checks:[`在 10 L/min 可调流量下，冷板压降预算为 ${p} − 32 = ${b} kPa。`,`允许热阻为 (65 − 25) / 2,000 = 0.020 K/W。现有冷板预计热点 61 °C，回路需要 54 kPa。`,...(graded?['分层冷板预计热点 25 + 0.019 × 2,000 = 63 °C。所需泵压 32 + 15 = 47 kPa。']:[]),'以上温度仅在目标流量下成立。若泵压不足，不能用这个温度声称实际运行达标。'],
+ why:reuse||known?'已掌握相关部件的同工况性能。若想单独判断梯度的贡献，还需要同条件下的均匀泡沫铜对照。':s.ev===1?'已有分层参数，下一步是部件级筛选。':'若过渡区压降直接影响选型，且没有合适实测值，只对该区域补算。',
+ askMore:ok?'请核实泵能维持指定流量，并确认热阻、压降误差未超出余量。':known?'还需要其他冷板或管路减阻的候选资料。':s.ev===1?'需要部件几何、热源分布、各层厚度与可制造范围。':'缺少层间过渡段的压降数据。',decision:ok?reuse?'沿用现有冷板':'选用分层冷板':'记录待办'}
+}
+function carbon(s){
+ const i=s.ev
+ return {query:'储热板要控制局部热点。更换泡沫碳的安装方向，有必要从韧带尺度重新做起吗？',ok:false,
+ title:['直接比较两种安装方向','优先补充填充态的导热数据','先辨识韧带的方向性'][i],
+ copy:['已有同批次样品在相同填充率、温区和相态下的有效导热张量。共用一组参数，仅旋转材料坐标。','目前只有裸泡沫碳的轴向导热率。它无法确定复合材料在板厚和板面两个方向的有效导热率。','假设敏感性分析已排除接触热阻等装配因素。缺少的韧带横向导热率会改变方案排序，且无法直接测试目标复合件。'][i],
+ frame:`<div class="frame"><div class="between"><h3>安装方向对照</h3><small>同一局部热源 · 示意</small></div>
+ <div class="chartScroll"><svg class="graph" viewBox="0 0 560 158" role="img" aria-label="主轴沿板面和主轴沿板厚两种摆放">
+ <defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="#007966"/></marker></defs>
+ ${[0,1].map(n=>`<g transform="translate(${n*280} 0)"><rect x="34" y="34" width="212" height="68" fill="#e6f3ef" stroke="#77b4a7"/><rect x="106" y="21" width="68" height="13" rx="2" fill="#e6a05f"/><rect x="34" y="104" width="212" height="7" fill="#9db6c9"/>
+ <path d="${n?'M140 44V92':'M74 68H206'}" stroke="#007966" stroke-width="3" marker-start="url(#tip)" marker-end="url(#tip)"/><text x="140" y="139" text-anchor="middle" fill="#324658" font-size="14">${n?'B　主轴沿板厚':'A　主轴沿板面'}</text></g>`).join('')}</svg></div>
+ <div class="caption">橙色为热源，蓝色为冷却面，绿色箭头为材料主轴。</div></div>`,
+ result:['准备两组部件工况，核对热点温度和首次达温限时间。只有部件结果回到系统复核后，才能选择安装方向。','先找匹配的填充态实验，或测量关键方向。若有可靠的参数区间，可先检查方向选择是否会随之改变。','先做方向分辨的局部测量或有独立验证的参数反演。得到新约束后，只更新受影响的孔尺度工况，再复核部件与系统。'][i],
+ rows:[['系统目标','限制局部热点'],['设计变量','泡沫碳朝向'],['保持一致','几何与填充率'],['比较指标','达温限时间']],
+ evidence:['同工况 · 填充态张量','只有裸泡沫轴向数据','排序受韧带导热率影响'],
+ source:['含固液端点、温度范围和样品坐标，需复核相变区间的插值假设。','缺少填充状态与横向数据，无法直接映射到目标工况。','示例前提为孔尺度计算对韧带参数敏感，且目标件不能直接测量。'][i],
+ steps:[['ok','系统与部件','比较同一热源下的两种摆放。'],[i?'warn':'ok','等效参数',i?'缺少可用于定量选型的张量。':'复用实测张量。'],[i===2?'warn':'skip','孔结构与微观',i===2?'需要额外约束局部物性。':'暂不重算孔结构。'],['warn','系统复核','等待部件结果。']],
+ checks:['核实方向定义、填充状态、温区与初始相态。','保持壳体、接触、热源、冷却边界和 PCM 质量一致。','若两个方向在数值误差内没有可辨差异，就保留未能区分的结论。'],
+ why:['已有符合条件的有效张量，旋转材料坐标即可。','先补充填充态证据。无法实测并且该参数影响决策时，才考虑孔尺度求解。','仅靠 CT 几何无法确定局部导热各向异性。先约束韧带物性，再更新受影响的 LBM 工况。'][i],
+ askMore:['缺少部件温度时序和系统温限复核。','缺少填充态两方向有效热导率及对应工况。','缺少韧带方向性物性与独立验证数据。'][i],decision:'记录下一步'}
+}
+const by=`<div class="by">${logo}PM-Agent <small>模拟对话</small></div>`
+function render(keep=false){
+ S=list[current];D=[thermal,cooling,carbon][S.type](S)
+ $('left').innerHTML=`<div class="bar">${logo}PM-Agent</div>${btn('new','新建设计任务','plus','btn new')}
+ <div class="projects scroll"><div class="sectionLabel">研究项目</div>${list.map((s,i)=>`<button class="folder" data-act="fold${i}">${ic('folder')}<span class="clip">${esc(s.project)}</span><span class="spacer"></span>${ic(collapsed.has(i)?'right':'down')}</button>${collapsed.has(i)?'':`<button data-act="item${i}" class="thread ${i===current?'active':''}">${ic('chat')}<span class="clip">${esc(s.name)}</span>${s.saved?ic('check'):i===current?'<span class="tip"></span>':''}</button>`}`).join('')}</div>
+ <div class="bottom">${btn('about','原型说明','info','')}${btn('reset','重置示例','back','')}</div><div class="group"><span class="avatar">${ic('group')}</span><div>热管理课题组<div class="sub">本地演示空间</div></div></div>`
+ $('header').innerHTML=ico('nav','项目列表','nav')+`<span class="proj clip">${esc(S.project)}</span><span class="sep">/</span><b class="clip">${esc(S.name)}</b><div class="spacer"></div><span class="demo">${ic('flask')}示例数据</span>`+ico('side','设计依据','side')
+ $('view').innerHTML=`<div class="ask">${D.query}</div>${by}<h1>${D.title}</h1><p class="copy">${D.copy}</p>${D.frame}
+ <div class="result ${D.ok?'':'warn'}">${ic(D.ok?'check':'info')}<div>${D.result}</div></div>
+ ${S.saved?`<div class="note between">${D.ok?'选型已记入本次复核记录':'下一步已记入本次复核记录'} ${btn('undo','撤回','back','link')}</div>`:''}
+ <div class="actions">${!S.saved?btn('save',D.decision,D.ok?'tick':'plus','btn primary'):btn('history','查看记录','list')}${S.type===1&&S.ev!==0&&S.value<54?btn('copper','梯度选型思路','list'):''}${btn('calc','查看复核过程','list')}${btn('evidence','切换证据','','link')}</div>
+ <div id="replies">${S.chat.map(c=>`<div class="chatItem"><div class="ask">${esc(c.q)}</div>${by}<p>${esc(c.a)}</p></div>`).join('')}</div>`
+ $('dock').innerHTML=`<form class="composer" id="form"><textarea id="question" rows="2" aria-label="示例提问" placeholder="试问为什么停在这一步，或还缺哪些数据…"></textarea><div class="row">${btn('why','为什么这样选？','','chip')}${btn('askMore','还缺什么？','','chip')}<div class="spacer"></div><button title="提交示例提问" aria-label="提交示例提问" class="ico send primary">${ic('send')}</button></div></form>`
+ $('form').onsubmit=e=>{e.preventDefault();ask()};$('question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask()}}
+ if(!keep)$('feed').scrollTop=0
+ panel()
+}
+function panel(){
+ $('right').innerHTML=`<div class="bar">${btn('facts','设计依据','','tab '+(tab==='facts'?'sel':''))}${btn('history','复核记录','','tab '+(tab==='history'?'sel':''))}<span class="spacer"></span>${ico('dismiss','收起','close')}</div>
+ <div class="scroll">${tab==='facts'?`<section class="part"><div class="between"><h3>系统约束</h3>${S.type===2?'':btn('edit','调整','edit','link')}</div>
+ ${D.rows.map(r=>`<div class="kv"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')}</section>
+ <section class="part"><div class="between"><h3>现有证据</h3><small>可切换</small></div>
+ <select aria-label="现有证据" id="source">${eOptions()}</select><div class="evidence">${D.source}</div></section>
+ <section class="part"><h3>决策路径</h3><div class="steps">${D.steps.map(([st,t,x])=>`<div class="step ${st}"><span class="status">${ic(st==='ok'?'tick':st)}</span><b>${t}</b><p>${x}</p></div>`).join('')}</div></section>`:
+ `<section class="part"><h3>本次复核</h3><div class="evidence">${D.checks.map(c=>`<p>${c}</p>`).join('')}</div></section>
+ <section class="part"><h3>任务记录</h3><div class="evidence">仅保留在当前页面，刷新后重置。</div>${S.history.map(h=>`<div class="note">${esc(h)}</div>`).join('')||'<p class="evidence">还未调整工况或记录决策。</p>'}</section>`}</div>`
+ if($('source'))$('source').onchange=e=>update('ev',+e.target.value)
+}
+function eOptions(){return D.evidence.map((n,i)=>`<option value="${i}" ${i===S.ev?'selected':''}>${n}</option>`).join('')}
+function ask(key){
+ const q=key?(key==='why'?'为什么这样选？':'还缺什么？'):$('question').value.trim();if(!q)return
+ let a=key?D[key]:/缺|资料|数据|补充|下一步/.test(q)?D.askMore:/为什么|为何|原因|LBM|孔尺度|微观|停止|选型/i.test(q)?D.why:/复核|如何|计算|过程|工况/.test(q)?D.checks.join('\n'):'当前是本地交互原型，尚未连接 Codex。可以试问“为什么这样选”“还缺什么”或“查看计算过程”。'
+ S.chat.push({q,a});render(true);$('feed').scrollTop=$('feed').scrollHeight
+}
+function update(k,v){
+ if(S[k]!==v){
+ const unit=S.type===0?' kW':' kPa'
+ S.history.unshift((k==='ev'?`证据变更　${D.evidence[S.ev]} → ${D.evidence[v]}`:`工况变更　${S.value}${unit} → ${v}${unit}`)+(S.saved?'。原记录已失效。':''))
+ S[k]=v;S.saved=false;S.chat=[];tab='facts';render()
+ }
+}
+function options(values,val){return values.map(([id,v])=>`<option value="${id}" ${id===val?'selected':''}>${v}</option>`).join('')}
+function modal(title,body,action='',label='确定'){
+ $('modal').innerHTML=`<div class="between"><h2>${title}</h2>${ico('cancel','关闭','close')}</div>${body}<div class="actions">${btn('cancel',action?'取消':'关闭')}${action?btn(action,label,'','btn primary'):''}</div>`
+ $('modal').showModal()
+}
+function dismiss(){$('app').classList.remove('showNav','showSide')}
+function showPanel(t){tab=t;dismiss();panel();$('app').classList.remove('rightOff');if(innerWidth<=815)$('app').classList.add('showSide')}
+function act(a){
+ if(!a)return
+ const app=$('app'),dlg=$('modal')
+ if(/^fold/.test(a)){let i=+a.slice(4);collapsed.has(i)?collapsed.delete(i):collapsed.add(i);render(true);return}
+ if(/^item/.test(a)){current=+a.slice(4);tab='facts';dismiss();render();return}
+ switch(a){
+ case 'nav':app.classList.toggle(innerWidth<=1080?'showNav':'leftOff');break
+ case 'side':app.classList.toggle(innerWidth<=815?'showSide':'rightOff');break
+ case 'dismiss':dismiss();break
+ case 'facts':case 'history':showPanel(a);break
+ case 'why':case 'askMore':ask(a);break
+ case 'copper':modal('梯度泡沫铜怎么选',`<p><b>先定基准。</b>以相同外形、总厚度、铜用量、热源与安装条件，比较均匀泡沫铜和两种层序相反的样件。</p><p><b>再筛规格。</b>按局部热负荷和流向确定分层方向。用已有导热与流阻数据，比较可制造的层厚、孔隙率和孔径组合。</p><p><b>回到这条回路。</b>在 10 L/min 下先筛去冷板压降超过 ${S.value-32} kPa 的组合，再核对热点是否超过 65 °C。</p><p>${S.ev===2?'若预测压降接近上限，优先测量叠层附加压降。':'只有层序差异对热点或压降有实际影响，才继续做细化计算。'}</p><p class="sub">这是候选设计计划，尚无具体牌号和样件结论。</p>`);break
+ case 'calc':modal('系统复核',D.checks.map(c=>`<p>${c}</p>`).join('')+`<div class="note">${D.why}</div><p class="sub">所有数值均为示例，未执行外部仿真。</p>`);break
+ case 'evidence':modal('切换已有证据',`<p>保留同一设计目标，观察证据变化后需要补什么。</p><label>证据范围<select id="pick">${eOptions()}</select></label><div class="sub">变更后重新判断，原决定保留为历史记录。</div>`,'pick','重新复核');break
+ case 'pick':{const val=+$('pick').value;dlg.close();update('ev',val);break}
+ case 'edit':modal('调整系统工况',S.type===0?`<label>17:00–19:00 所需补热功率<select id="val">${options([40,50,60].map(v=>[v,`${v} kW（可供热 ${80-v} kW）`]),S.value)}</select></label><p class="sub">假设负荷恒定为 80 kW，前 3 小时可供热 120 kW。</p>`:`<label>10 L/min 下泵的压差上限<select id="val">${options([45,47,50,54,60].map(v=>[v,v+' kPa']),S.value)}</select></label><p class="sub">假设流量可调至目标值，管路损失为 32 kPa。</p>`,'apply','重新复核');break
+ case 'apply':{const val=+$('val').value;dlg.close();update('value',val);dismiss();break}
+ case 'save':S.saved=true;S.history.unshift(D.decision+' · '+D.title+'。依据为'+(S.type===1&&S.value>=54?'现有冷板同工况试验':D.evidence[S.ev])+'。'+D.result);render(true);showPanel('history');break
+ case 'undo':S.saved=false;S.history.unshift('撤回上次记录，等待重新审核。');render(true);break
+ case 'new':modal('新建设计任务',`<label>项目名称<input id="newname" maxlength="22" value="新研究项目"></label><label>选一个工况作为起点<select id="prototype">${options(base.map((s,i)=>[i,s.name]),S.type)}</select></label><p class="sub">演示任务使用示例数据，可切换证据与工况。刷新后恢复原始示例。</p>`,'create','创建任务');break
+ case 'create':{const t=+$('prototype').value,project=$('newname').value.trim()||'新研究项目';list.push(newCase({...base[t],project}));dlg.close();act('item'+(list.length-1));break}
+ case 'reset':modal('恢复初始示例','<p>清除当前页面内的临时对话、任务和复核记录，恢复三个初始案例。</p>','clear','重置');break
+ case 'clear':dlg.close();reset();dismiss();render();break
+ case 'cancel':dlg.close();break
+ case 'about':modal('PM-Agent · 交互原型','<p>从系统需求开始，先用现有部件和证据。只有无法判断且补充信息可能改变决策时，才进一步研究。</p><p>在右侧切换证据，或调整冷却回路的泵压，观察选型和研究路径怎样改变。</p><p>本页采用虚构数据和预设问答，所有判断仅用于讨论。没有连接 Codex、COMSOL、LBM 或集群。复核记录仅在当前页面有效。</p>');break
+ }
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act)})
+$('shade').onclick=dismiss
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)dismiss()})
+reset();render()
+</script>
+</body>
+</html>

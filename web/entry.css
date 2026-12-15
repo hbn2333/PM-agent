@@ -1,0 +1,116 @@
+dialog:has(#entryDirectory),dialog:has(#entryForm){
+  --entry-pad:clamp(16px,2vw,24px);
+  max-width:min(1020px,96vw);
+  max-height:94dvh;
+  padding:var(--entry-pad);
+  scrollbar-width:thin;
+}
+dialog:has(#entryDirectory){padding-bottom:0}
+dialog:has(#entryDirectory) h2{font-size:19px;line-height:1.4}
+dialog .entry-lead,#entryPreview p,.entry-summary dd{
+  font-size:13px;color:var(--text);margin:4px 0 0;line-height:1.65;
+}
+dialog .entry-lead{text-wrap:pretty}
+#entryDirectory,#entryForm{overflow-wrap:anywhere;font-size:13px}
+#entryDirectory{
+  display:grid;grid-template-columns:minmax(0,1.26fr) minmax(300px,1fr);
+  margin:17px calc(-1 * var(--entry-pad)) 0;
+  border-top:1px solid var(--line);
+}
+.entry-list,#entryPreview{padding:var(--entry-pad);min-width:0}
+.entry-list{container-type:inline-size}
+.entry-layer + .entry-layer{margin-top:19px}
+.entry-layer .row{flex-wrap:wrap;gap:7px}
+.entry-layer h3{font-size:14px;line-height:1.5}
+.entry-layer svg{width:16px;height:16px;color:var(--text)}
+.entry-layer small{margin-left:3px}
+.entry-layer .entry-choices{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px;
+}
+.entry-layer button,.entry-custom button{
+  min-height:34px;border:1px solid var(--line);border-radius:6px;
+  padding:6px 4px;gap:6px;line-height:1.5;text-wrap:balance;
+}
+.entry-layer button small{font-size:11px;flex:none;margin-left:0}
+.entry-layer button:hover,.entry-custom button:hover{background:var(--hover)}
+#entryDirectory [data-topic][aria-pressed=true]{
+  background:var(--soft);border-color:var(--accent);color:var(--accent);font-weight:600;
+}
+#entryDirectory button[aria-pressed=true] small{color:inherit;font-weight:400}
+.entry-custom{margin-top:19px;padding-top:10px;border-top:1px solid var(--line)}
+.entry-custom button{color:var(--text);gap:8px;padding-inline:8px;border-color:transparent;margin-left:-8px}
+.entry-custom button::after{content:"→"}
+.entry-legend{display:block;margin-top:3px}
+
+#entryPreview{
+  display:flex;flex-direction:column;border-left:1px solid var(--line);
+  background:var(--panel);scroll-margin:8px;
+}
+.entry-intro h3{font-size:18px;line-height:1.5}
+.entry-intro small{flex:none}
+.entry-diagram{
+  width:100%;height:clamp(76px,12dvh,110px);color:var(--muted);margin:20px 0;
+}
+.entry-diagram .entry-trace{stroke:var(--accent);stroke-width:1.7}
+#entryPreview .entry-choices{
+  display:flex;gap:3px;padding:3px;border:1px solid var(--line);
+  border-radius:7px;background:var(--wash);margin-bottom:18px;
+}
+#entryPreview .entry-choices button{
+  flex:1;border-radius:4px;line-height:1.5;padding:5px 3px;color:var(--text);
+}
+#entryPreview .entry-choices [aria-pressed=true]{
+  color:var(--ink);background:var(--bg);box-shadow:0 0 0 1px var(--line);font-weight:600;
+}
+.entry-summary{margin:0 0 21px}
+.entry-summary dt{font-weight:600}
+.entry-summary dd + dt{margin-top:15px}
+#entryBegin{width:100%;justify-content:space-between;font-weight:600;padding:9px 13px;margin-top:auto}
+
+dialog:has(#entryForm){max-width:min(720px,96vw);padding-bottom:0}
+#entryForm .entry-lead{margin:6px 0 15px}
+#entryForm label{margin:12px 0}
+#entryForm label span{color:var(--accent)}
+#entryForm textarea{min-height:62px;display:block;line-height:1.6}
+#entryForm :is(textarea,input,select){scroll-margin-bottom:82px}
+.entry-ref{border-left:2px solid var(--accent);padding:3px 12px;margin:14px 0;color:var(--text)}
+.entry-ref small{display:block;margin-top:3px}
+.entry-divider{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding-top:14px;margin:17px 0 4px;border-top:1px solid var(--line)}
+.entry-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+#entryForm .entry-fields label{margin:6px 0;align-self:end}
+#entryForm .entry-fields input,#entryForm .entry-fields select{display:block;min-width:0}
+#entryForm .actions{
+  position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);
+  margin:17px calc(-1 * var(--entry-pad)) 0;padding:14px var(--entry-pad);
+}
+#entryForm + #err:not(:empty){padding:0 0 var(--entry-pad);scroll-margin-bottom:var(--entry-pad)}
+#entryBack{margin-right:auto}
+
+@container(max-width:465px){
+  .entry-layer button{gap:3px;font-size:12px;padding-inline:3px}
+}
+@container(max-width:360px){
+  .entry-layer button{flex-direction:column;gap:2px}
+}
+@media(max-height:800px){
+  dialog:has(#entryDirectory){--entry-pad:19px}
+  .entry-layer + .entry-layer,.entry-custom{margin-top:15px}
+  .entry-layer .entry-choices{margin-top:6px}
+  .entry-diagram{margin:16px 0}
+}
+@media(max-height:700px){
+  dialog:has(#entryDirectory){--entry-pad:15px}
+  .entry-layer + .entry-layer,.entry-custom{margin-top:12px}
+  .entry-diagram{height:60px;margin:12px 0}
+}
+@media(max-width:760px){
+  dialog:has(#entryDirectory),dialog:has(#entryForm){--entry-pad:15px;max-height:96dvh}
+  #entryDirectory{display:block;margin-top:13px}
+  .entry-layer button{min-height:38px}
+  #entryPreview{border-left:none;border-top:1px solid var(--line)}
+}
+@media(max-width:520px){
+  .entry-fields{grid-template-columns:minmax(0,1fr)}
+  #entryForm .actions{gap:6px}
+  #entryBack{padding-inline:0}
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "name": "泡沫碳各向异性导热",
+    "category": "导热",
+    "path": "D:\\code\\LB_conduct_anisotropism\\042_new\\cpp\\mpi_thermal_anisotropy_z.cpp",
+    "summary": "CT 分块与局部方向 → 温度场和方向热导率。复合材料仍需匹配填充率、相态和温区。",
+    "evidence": "在均匀体副本上校验线性温度场。历史 042_new 的 m3 结果仅覆盖原材料状态。",
+    "status": "verified",
+    "related": [
+      "D:\\code\\LB_conduct_anisotropism\\042_new\\work\\sample_01\\four_model_summary.json",
+      "D:\\code\\LB_conduct_anisotropism\\042_new\\cpp\\mpi_thermal_anisotropy_x.cpp"
+    ]
+  },
+  {
+    "name": "COMSOL 6.4 批处理",
+    "category": "COMSOL",
+    "path": "E:\\comsol\\COMSOL64\\Multiphysics\\bin\\win64\\comsolbatch.exe",
+    "summary": "使用参数化模型进行部件复核。使用自有模型前，须先确认物理场、边界和参数名。",
+    "evidence": "仅在独立目录求解内置平板导热例题。未运行原始泡沫碳模型。",
+    "status": "verified",
+    "related": []
+  }
+]
