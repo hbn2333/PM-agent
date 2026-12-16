@@ -3,6 +3,10 @@ const lab=(function labModule(){
  const stages={running:'运行中',finished:'已记录',failed:'执行失败',interrupted:'已中断'}
  const results={candidate:'待复核',invalid:'输入或物理异常',insufficient:'证据不足',stalled:'疑似停滞',unsettled:'尚未稳定',transient:'瞬态检查',diverging:'有发散风险',comparison:'对照完成',benchmark:'基准完成',estimate:'假设计算',feasible:'条件满足',infeasible:'当前不可行'}
  labels.pilot='半自主排查'
+ const isMPI=id=>typeof rbcUI!=='undefined'&&rbcUI.supports(id)
+ const solver=id=>isMPI(id)?rbcUI:id==='comsol-macro'&&typeof comsolUI!=='undefined'?comsolUI:null
+ const pluginLabel=p=>solver(p.id)?'本机计算':labels[p.mode]
+ for(const status of ['rbc_result','poiseuille_result','heat_result','mass_result','phase_result','scalar_result','kelvin_result'])results[status]='试算完成'
  labels.screen='部件初筛'
  labels.transient='部件瞬态'
  Object.assign(results,{pore_review:'待复核',pore_local:'周期单元结果',pore_failed:'求解失败'})
@@ -40,9 +44,11 @@ const lab=(function labModule(){
    if(!changes.length)return `<p class="sub">与本版一致　${ports.map(a=>esc(a.label+' '+before[a.key]+' '+a.unit)).join('　')}</p>`
    return `<p class="msg">试算条件有变化　${changes.map(a=>esc(a.label+' '+before[a.key]+' → '+r.inputs[a.key]+' '+a.unit)).join('　')}</p>`
  }
- const context=()=>`<div class="lab-context">${esc(item.name)}　·　v${item.revision}${item.revision!==item.latest?'　历史版本':''}</div>`
+ const canEdit=()=>item&&item.lifecycle!=='deleted'&&item.revision===item.latest
+ const context=()=>item?`<div class="lab-context">${esc(item.name)}　·　v${item.revision}${item.revision!==item.latest?'　历史版本':''}${item.lifecycle==='deleted'?'　回收站 · 只读':''}</div>`:
+   '<div class="lab-context">可按模板新建研究，或从回收站恢复研究。</div>'
  const tabs={library:'算例库',open:'工具与扩展',history:'实验记录'}
- const sections=active=>`<div class="lab-tabs">${Object.entries(tabs).map(([id,title])=>local(id,title,'tab '+(active===id?'sel':''))).join('')}</div>`
+ const sections=active=>`<div class="lab-tabs">${Object.entries(tabs).filter(([id])=>item||id!=='history').map(([id,title])=>local(id,title,'tab '+(active===id?'sel':''))).join('')}</div>`
  function screen(title,body){
    modal(title,`<div id="labPane">${context()}${body}</div>`)
    $('modal').scrollTop=0
@@ -56,7 +62,15 @@ const lab=(function labModule(){
  const methods={
    'robin-slab':['一维反应扩散','用 Robin 边界解析解复核浓度和通量。'],
    'flow-pilot':['通道流误差验证','逐组调整边界同步、计算时长和网格。'],
-   comsol:['COMSOL 平板导热','用自带例题检查本机批处理和结果保存。']
+   comsol:['COMSOL 批处理检查','用自带平板导热例题检查本机批处理和结果保存。']
+ }
+ const mpiCases={
+   'poiseuille-mpi':['flow','泊肃叶流','计算平行板泊肃叶流，比较数值与解析速度剖面。',{goal:'validation'}],
+   'kelvin-mpi':['flow','Kelvin 周期骨架','估算三维 Kelvin 周期骨架的单相渗透率。',{goal:'permeability',structure:'kelvin',axis:'x',ratio:.08,pitch_mm:2}],
+   'rbc-mpi':['convection','瑞利–贝纳德对流','验证二维瑞利–贝纳德对流，比较纯导热与浮力对流。',{goal:'benchmark',regime:'auto'}],
+   'heat-mpi':['heat','平板导热','计算平板导热，核对温度场与热流收支。'],
+   'mass-mpi':['mass','平板扩散','计算平板纯扩散，核对浓度场与组分收支。'],
+   'phase-mpi':['phase','平板相变','计算平板相变，跟踪温度、液相率和焓收支。']
  }
  const components={
    'foam-storage':['相变储热板','80 kWh 储热板要在 3 小时内充满、2 小时内放完，充放热功率各需达到多少？',
@@ -81,7 +95,12 @@ const lab=(function labModule(){
      return p?row('lab/check:'+id,name,detail,p.enabled?'':pill('未启用','warn')):''
    }).join('')||'<p class="sub">本机未找到相应插件。</p>'
    const cases=entries=>Object.entries(entries).map(([id,[name,detail]])=>row('lab/template:'+id,name,detail)).join('')
-   screen(tabs.library,sections('library')+`
+   const mpi=Object.entries(mpiCases).filter(([k])=>getPlugin(k)?.enabled).map(([id,[topic,name,question]])=>
+     row('lab/mpi-example:'+id,name,question)).join('')
+   const macro=getPlugin('comsol-macro')?.enabled&&solver('comsol-macro')&&Object.entries(comsolUI.models)
+     .map(([k,s])=>row('lab/comsol-example:'+k,s.name,s.question)).join('')
+   screen(tabs.library,sections('library')+(mpi?group('新建介观研究',`<div class="labRows">${mpi}</div>`,pill('MPI · 自定义网格')):'')+
+     (macro?group('COMSOL 宏观仿真',`<div class="comsolCases">${macro}</div>`,pill('二维稳态 · 自定义网格')):'')+`
      <p class="panelText">基准与方法验证仅用于核查工具。运行后记录保存在当前版本，不能作为项目性能证据。</p>
      <div class="labGroups">${group('LBM 基准',lessonRows(benchmarks),pill('固定算例','neutral'))}
      ${group('方法验证',lessonRows(methods),pill('本机对照','neutral'))}</div>
@@ -92,7 +111,7 @@ const lab=(function labModule(){
  function tools(layer){
    const plugins=index.plugins.filter(p=>!layer||p.layer===layer)
    const rows=cards=>cards.map(p=>row('lab/plugin:'+esc(p.id),p.name,
-     `${index.layers[p.layer]}　·　${p.id}　·　v${p.version}`,p.enabled?pill(labels[p.mode],'neutral'):pill('未启用','warn'))).join('')
+     `${index.layers[p.layer]}　·　${p.id}　·　v${p.version}`,p.enabled?pill(pluginLabel(p),'neutral'):pill('未启用','warn'))).join('')
    const disclosures=(title,cards)=>cards.length?`<details class="labFold"><summary>${title}　${cards.length}</summary>
      <div class="labRows">${rows(cards)}</div></details>`:''
    const extensions=plugins.filter(p=>p.origin==='local')
@@ -110,11 +129,20 @@ const lab=(function labModule(){
      ${disclosures('专家插件 · 设计复算与专用模型',builtins.filter(p=>p.mode!=='experiment'))}
      ${disclosures('回归测试 · 故障复现',builtins.filter(p=>p.mode==='experiment'))}`)
  }
+ function recordStatus(r){
+   if(r.plugin==='comsol-macro'&&r.state==='finished'){
+     return pill(comsolUI.finishedLabel(r.verified),r.verified===0||r.verified===false?'warn':'neutral')
+   }
+   return pill(r.warnings&&r.status==='comparison'?'对照有告警':results[r.status]||stages[r.state],
+     r.state==='finished'&&!warnStatus(r.status)&&!r.warnings?'neutral':'warn')
+ }
  async function history(){
-   const rows=await api(`runs?id=${item.id}&revision=${item.revision}`)
+   if(!item)return library()
+   const version=item,rows=await api(`runs?id=${item.id}&revision=${item.revision}`)
+   if(item!==version)return
    screen(tabs.history,sections('history')+rows.map(r=>`<button class="recordRow" data-act="lab/record:${r.run}">
     <div><b>${esc(r.name)}</b>${r.source?`<span class="caseName">${esc(r.source)}</span>`:''}<br><small>${esc(r.started.replace('T',' '))}　·　${esc(index.layers[r.layer])}</small></div>
-    ${pill(r.warnings&&r.status==='comparison'?'对照有告警':results[r.status]||stages[r.state],r.state==='finished'&&!warnStatus(r.status)&&!r.warnings?'neutral':'warn')}</button>`).join('')+
+    ${recordStatus(r)}</button>`).join('')+
     (!rows.length?'<p>此版本还没有插件记录。完成一次诊断后，输入、判据和结果会在这里保留。</p>':''))
  }
  const numberField=(key,label,defaultValue='',attrs='')=>`<label>${esc(label)}<input name="${key}" type="number" step="any" value="${esc(defaultValue)}" ${attrs}></label>`
@@ -152,15 +180,19 @@ const lab=(function labModule(){
    field.onchange=update
    update()
  }
- function choose(k,previous){
+ function choose(k,previous,preset){
    selected=getPlugin(k)
    if(!selected)throw Error('此插件已移除。实验记录仍可查阅。')
-   const p=selected, m=p.mode
+   const p=selected, m=p.mode, localUI=solver(k)
    if(previous&&p.fingerprint!==previous.plugin.fingerprint)throw Error('插件已变更，请从列表重新核对输入与单位。')
    const description=m==='check'&&inLibrary(p)?lessons[k].join('　'):p.description
-   let body=`<div class="between"><p class="sub">${esc(index.layers[p.layer])}　/　${labels[m]}　·　v${esc(p.version)}</p><small>${esc(p.fingerprint.slice(0,12))}</small></div>
+   let body=`<div class="between"><p class="sub">${esc(index.layers[p.layer])}　/　${pluginLabel(p)}　·　v${esc(p.version)}</p><small>${esc(p.fingerprint.slice(0,12))}</small></div>
     <p>${esc(description)}</p>`
-   let go='开始计算'
+   if(!p.enabled)body+=`<p class="msg">${p.origin==='local'?'请先在本机审查插件文件。启用命令为 python plugin_host.py enable '+esc(k):'未找到本机文件。'}</p>`
+   if(!item||item.lifecycle==='deleted'){
+     const hint=item?'恢复研究后可在本版运行工具。':'运行工具需要先选择研究来保存实验记录。'
+     return screen(p.name,body+`<p>${hint}</p><div class="actions">${goBack(p)}${btn('new','新建研究','plus','btn primary')}</div>`)
+   }
    if(m==='transient'){
      const guide=k==='copper-ltne'?'从已审查的流热复核进入“设计双温复核”，确认工况后运行。':
        k==='copper-cht'?'从已审查的冷板热学对照进入“设计流热复核”，再确认 COMSOL 求解。':
@@ -173,9 +205,16 @@ const lab=(function labModule(){
      screen(p.name,body+`<p>${guide}</p><div class="actions">${goBack(p)}${next}</div>`)
      return
    }
-   const eligible=p.enabled&&item.latest===item.revision&&(m!=='design'||k===item.spec.kind)&&(m!=='screen'||item.spec.kind==='storage')
-   if(!p.enabled)body+=`<p class="msg">${p.origin==='local'?'请先在本机审查插件文件。启用命令为 python plugin_host.py enable '+esc(k):'未找到本机文件。'}</p>`
-   else if(item.latest!==item.revision)body+='<p class="msg">历史版本只可查阅。请先返回最新版本。</p>'
+   if(!p.enabled)return screen(p.name,body+`<div class="actions">${goBack(p)}${local('history','实验记录')}</div>`)
+   if(localUI&&canEdit()&&localUI.binding(item)?.plugin!==k){
+     if(k==='comsol-macro')return screen(p.name,body+`<p>当前研究未绑定 COMSOL 模型。可单独新建宏观仿真研究。</p>
+       <div class="actions">${goBack(p)}${local('comsol-example:heat','新建 COMSOL 研究','btn primary')}</div>`)
+     return screen(p.name,body+`<p>当前研究未绑定此求解器。请打开相应的研究，或新建${rbcUI.names[k]}算例。</p>
+       <div class="actions">${goBack(p)}${local('mpi-example:'+k,'新建研究','btn primary')}</div>`)
+   }
+   let go='开始计算'
+   const eligible=canEdit()&&(m!=='design'||k===item.spec.kind)&&(m!=='screen'||item.spec.kind==='storage')
+   if(item.latest!==item.revision)body+='<p class="msg">历史版本只可查阅。请先返回最新版本。</p>'
    else if(m==='design'&&k!==item.spec.kind)body+=`<p>当前设计类型不匹配。可以单独新建一个任务。</p>${btn('lab/new:'+k,'新建'+types[k],'plus')}`
    else if(m==='screen'){
      body+=copperUI.form(item)
@@ -186,6 +225,9 @@ const lab=(function labModule(){
      go=item.result.status==='insufficient'?'比较板型':'记录系统判断'
    }else if(m==='monitor'){
      body+=monitorFields();go='诊断监测记录'
+   }else if(localUI){
+     body+=localUI.form(previous?.inputs??preset,item)
+     go=localUI.binding(item).reference?'运行独立对照':'确认并计算'
    }else if(m==='pilot'){
      body+=k==='copper-flow'?poreUI.form():pilotUI.form();go='开始排查'
    }else if(m==='numeric'){
@@ -201,9 +243,14 @@ const lab=(function labModule(){
      body+=`<div class="checkrow">${m==='experiment'?'使用原始程序的独立小算例副本，保留原顺序和修改后的结果。完成对照不代表所有物理检查都已通过。':'仅在本机运行固定算例，不提交远程作业。基准结果不能作为当前项目性能证据。'}</div>`
      go=m==='experiment'?'运行对照实验':'运行基准'
    }
-   screen(p.name,`<form id="labForm">${body}<div class="actions">${goBack(p)}${local('history','实验记录')}
+   const model=isMPI(k)&&rbcUI.binding(item)?.model
+   screen(model?model+' · 本机 MPI':p.name,`<form id="labForm">${body}<div class="actions">${goBack(p)}${local('history','实验记录')}
     ${eligible?`<button type="submit" class="btn primary">${go}</button>`:''}</div></form>`)
-   if(eligible&&previous&&['monitor','numeric','pilot','screen'].includes(m)){
+   if(eligible&&localUI){
+     $('labForm').onsubmit=submit
+     return localUI.setup($('labForm'),item)
+   }
+   else if(eligible&&previous&&['monitor','numeric','pilot','screen'].includes(m)){
      for(const field of $('labForm').elements){
        if(field.name)field.value=previous.inputs[field.name]??(m==='monitor'&&field.name==='field'?'generic':'')
      }
@@ -232,11 +279,15 @@ const lab=(function labModule(){
  }
  async function submit(e){
    e.preventDefault()
+   if(!canEdit())return notice('请先打开可编辑的研究。')
    const form=e.target, p=selected
    const submitButton=form.querySelector('button[type=submit]')
-   const inputs={}
+   if(!submitButton||submitButton.disabled)return
+   const localUI=solver(p.id)
    try{
-    for(const [k,v] of new FormData(form)){
+    const inputs=localUI?localUI.read(form,item):{}
+    if(localUI)form.querySelector('fieldset').disabled=true
+    else for(const [k,v] of new FormData(form)){
       if(p.mode==='pilot'){inputs[k]=(p.id==='copper-flow'?poreUI:pilotUI).parse(k,v);continue}
       if(p.mode==='screen'&&k==='source'){inputs[k]=v;continue}
       if(v!=='')inputs[k]=p.mode==='monitor'&&['csv','field','mode','source'].includes(k)?v:numeric(v,k)
@@ -248,25 +299,32 @@ const lab=(function labModule(){
     submitButton.disabled=true;submitButton.textContent='正在提交…'
     const r=await api('run',{plugin:p.id,id:item.id,revision:item.revision,inputs,fingerprint:p.fingerprint,
        source:$('numericSource')?.value,references:materials.references()})
+    if(localUI&&item?.id===r.project&&item?.revision===r.revision&&typeof projectUI!=='undefined')
+      projectUI.localRun?.(item).catch(e=>notice(e.message))
     if($('labForm')===form&&$('modal').open)showRecord(r)
     else notice('已登记到实验记录。')
    }catch(err){notice(err.message)}
-   finally{submitButton.disabled=false;submitButton.textContent='重试'}
+   finally{
+     if(localUI)form.querySelector('fieldset').disabled=false
+     submitButton.disabled=false;submitButton.textContent='重试'
+   }
  }
  function showRecord(r,fromStudy){
+   if(!item||r.project!==item.id||r.revision!==item.revision)return
    clearTimeout(watch);record=r
-   const v=r.result,p=r.plugin,wait=r.state==='running',failed=r.state!=='finished'
-   const controlWarn=warnStatus(v.status)||failed||v.warnings?.length
-   const pore=p.id==='copper-flow'
-   const source=pore?(v.source||'理想化开孔泡沫铜 · 独立周期算例'):p.mode==='screen'?(v.source||'储热站部件初筛'):
+   const v=r.result||{},p=r.plugin,wait=r.state==='running',failed=r.state!=='finished'
+   const pore=p.id==='copper-flow',mpi=isMPI(p.id),macro=p.id==='comsol-macro',localUI=solver(p.id)
+   const controlWarn=warnStatus(v.status)||failed||v.warnings?.length||macro&&v.verified===false
+   const source=macro?(v.source||'COMSOL · 二维稳态'):mpi?'Windows MPI · '+rbcUI.names[p.id]:pore?(v.source||'理想化开孔泡沫铜 · 独立周期算例'):p.mode==='screen'?(v.source||'储热站部件初筛'):
      p.id==='copper-ltne'?(v.source||'泡沫铜双温有限体积对照'):
      p.id==='copper-cht'?(v.source||'COMSOL · 冷板流热复核'):
      p.id==='copper-hotspot'?(v.source||'理想骨架 · 冷板热点对照'):
      ['check','experiment','pilot'].includes(p.mode)?'固定小算例 · 仅用于核查求解器，不代表当前设计性能':
      p.mode==='numeric'?'独立试算 · '+(v.source||'未登记参数来源'):r.inputs.source||'未登记数据来源'
    const track=`<div class="between"><small>${esc(r.started.replace('T',' '))}　·　${esc(p.id)} v${esc(p.version)}</small>
-   ${pill(results[v.status]||stages[r.state],controlWarn?'warn':'neutral')}</div><div class="lab-context">${esc(source)}</div>`
-   const body=wait&&p.mode==='pilot'?(pore?poreUI.progress(v):pilotUI.progress(r)):wait?`<div class="checkrow"><strong>正在本机执行…</strong><p>可以关闭此面板。在同一版本的实验记录中查看进度和结果。</p></div>`:
+   ${pill(macro&&!failed?comsolUI.finishedLabel(v.verified):results[v.status]||stages[r.state],controlWarn?'warn':'neutral')}</div><div class="lab-context">${esc(source)}</div>`
+   const body=localUI?localUI.report(r,item.lifecycle!=='deleted',pilotUI.isStopping(r.run)):
+    wait&&p.mode==='pilot'&&item.lifecycle!=='deleted'?(pore?poreUI.progress(v):pilotUI.progress(r)):wait?`<div class="checkrow"><strong>正在本机执行…</strong><p>可以关闭此面板。在同一版本的实验记录中查看进度和结果。</p></div>`:
     `<div class="checkrow ${controlWarn?'amber':''}">${v.title?`<b>${esc(v.title)}</b>`:''}<p>${esc(v.detail||'')}</p></div>
     ${p.mode==='monitor'&&!failed&&v.table?.rows.length?trace(r.inputs):''}
     ${designContext(r)}
@@ -283,13 +341,16 @@ const lab=(function labModule(){
     ${v.run_id?`<small>本机运行目录</small><code>.runtime/${esc(p.id)}/${esc(v.run_id)}</code>`:''}
     ${v.source_sha256?`<small>求解源码 SHA-256</small><code>${esc(JSON.stringify(v.source_sha256,null,2))}</code>`:''}
     <code>${esc(JSON.stringify(r.inputs,null,2))}</code></details>`
-   screen(p.name,`<div id="recordView" data-run="${esc(r.run)}">${track}${body}
+   const title=p.id==='rbc-mpi'?rbcUI.modeName(v.mode||r.inputs.mode):null
+   screen(title?title+' · 本机 MPI':p.name,`<div id="recordView" data-run="${esc(r.run)}">${track}${body}
    <div class="actions">${fromStudy?btn('research/view:'+esc(fromStudy),'返回研究计划','back'):''}${local('history','实验记录')}${goBack(p)}
-   ${p.mode==='screen'&&!failed&&item.revision===item.latest&&v.cases?.layered&&!v.source?.startsWith('Agent 对照 · ')?btn('research/source:'+r.run,'建立研究计划','list'):''}
+   ${p.mode==='screen'&&!failed&&canEdit()&&v.cases?.layered&&!v.source?.startsWith('Agent 对照 · ')?btn('research/source:'+r.run,'建立研究计划','list'):''}
    ${r.previous?local('compare','对比上次'):''}
-   ${!wait&&item.revision===item.latest&&p.mode!=='transient'?local('repeat:'+p.id,'重新设置'):''}
-   ${!wait&&!failed&&item.revision===item.latest?local('question','填入咨询框'):''}
+   ${!wait&&canEdit()&&p.mode!=='transient'?local('repeat:'+p.id,'重新设置'):''}
+   ${!wait&&!failed&&canEdit()?local('question','填入咨询框'):''}
    ${!wait?local('export','导出记录','btn primary'):''}</div></div>`)
+   if(mpi&&v.field)rbcUI.paint(v.field)
+   if(macro&&v.field&&localUI&&!failed)localUI.paint(r)
    if(wait)watch=setTimeout(async()=>{
       if(!$('modal').open||$('recordView')?.dataset.run!==r.run)return
       try{
@@ -341,12 +402,21 @@ const lab=(function labModule(){
    return `<div class="sparkGrid">${spark('residual','残差',true)}${spark('quantity','目标量',false)}</div>`
  }
  async function action(arg){
+   if(arg==='question'&&!canEdit())throw Error('请先打开可编辑的研究。')
+   if(arg==='stop'&&(!item||item.lifecycle==='deleted'))throw Error('请先恢复研究。')
    if(arg==='stop')return pilotUI.stop(record.run)
    clearTimeout(watch)
    const [op,k]=arg.split(':')
    if(!index||['library','open','meso','monitor','repeat','check','history'].includes(op))index=await api('plugins')
    switch(op){
    case 'library':library();break
+   case 'comsol-example':await comsolUI.example(k);break
+   case 'mpi-example':{
+     if(!Object.hasOwn(mpiCases,k))throw Error('未找到介观算例。')
+     const [topic,name,question,inputs={}]=mpiCases[k]
+     await entry.open(topic,false,null,{name,question,inputs})
+     break
+   }
    case 'template':{
      if(Object.hasOwn(components,k)){
        const [name,question,inputs]=components[k]
@@ -363,7 +433,7 @@ const lab=(function labModule(){
        ${trace({csv:c.monitor_text})}
        <p>末窗变化 ${esc(c.drift.toPrecision(5))}，相对解析速度误差 ${esc((100*c.error).toPrecision(5))}%。</p>
        <p class="sub">通用诊断复查末三点变化，使用的窗口与本基准末窗判据不同。</p>
-       <div class="actions">${local('record:'+record.run,'返回排查')}${item.revision===item.latest?local('inspect:'+k,'带入收敛诊断','btn primary'):''}</div>`)
+       <div class="actions">${local('record:'+record.run,'返回排查')}${canEdit()?local('inspect:'+k,'带入收敛诊断','btn primary'):''}</div>`)
      break
    }
    case 'inspect':{
@@ -375,8 +445,8 @@ const lab=(function labModule(){
    case 'monitor':choose('monitor');break
    case 'station':await openItem(k);choose('copper-pcm');break
    case 'new':editor(true,k);break
-   case 'check':case 'plugin':choose(k);break
-   case 'repeat':choose(k,record);break
+   case 'check':case 'plugin':await choose(k);break
+   case 'repeat':await choose(k,record);break
    case 'layer':tools(k);break
    case 'history':await history();break
    case 'compare':await compare();break
@@ -400,9 +470,11 @@ const lab=(function labModule(){
      const v=record.result
      const {csv,...params}=record.inputs
      const p=record.plugin
-     const conditions=p.mode==='numeric'?p.inputs.map(a=>a.label+' '+params[a.key]+' '+a.unit).join('，'):
+     const conditions=solver(p.id)?solver(p.id).summary(record):
+       p.mode==='numeric'?p.inputs.map(a=>a.label+' '+params[a.key]+' '+a.unit).join('，'):
        p.mode==='design'?params.source:JSON.stringify(params)
-     const text=[`针对「${p.name}」v${p.version} 在设计第 ${record.revision} 版的独立检查，请区分已验证的现象、尚未排除的原因和最低成本的下一组单变量对照。不要把基准当作当前设计的性能。`,
+     const text=[p.id==='comsol-macro'?`请只分析本版已有的 COMSOL 实验 ${record.run}，不启动新计算。请核对数值误差、模型假设和适用范围，并建议下一组网格对照。`:
+       `针对「${p.name}」v${p.version} 在设计第 ${record.revision} 版的独立检查，请区分已验证的现象、尚未排除的原因和最低成本的下一组单变量对照。不要把基准当作当前设计的性能。`,
        v.source,conditions,v.title,v.detail,...(v.warnings||[]),...(v.findings||[]),v.next,v.table&&JSON.stringify(v.table)].filter(Boolean).join('\n')
      $('modal').close()
      $('question').value=text.slice(0,7600);$('question').focus();break
@@ -411,7 +483,16 @@ const lab=(function labModule(){
  }
  async function openRecord(r,fromStudy){
    index=await api('plugins')
-   if(r.project===item.id&&r.revision===item.revision)showRecord(r,fromStudy)
+   showRecord(r,fromStudy)
  }
- return {action,openRecord}
+ async function openCompute(plugin,inputs={}){
+   if(!canEdit()||solver(plugin)?.binding(item)?.plugin!==plugin)throw Error('请先打开与本机算例匹配的研究版本。')
+   const project=item
+   const catalog=await api('plugins')
+   if(item!==project||!canEdit())throw Error('当前研究已切换，请重新核对计算设置。')
+   clearTimeout(watch)
+   index=catalog
+   await choose(plugin,null,inputs)
+ }
+ return {action,openRecord,openCompute}
 })()

@@ -1,12 +1,45 @@
 """Run one bundled COMSOL tutorial without writing to installed or user models."""
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
 import uuid
 from pathlib import Path
 
-BASE = Path(r'E:\comsol\COMSOL64\Multiphysics')
+def installation():
+    """Resolve once per process. Web requests never specify executable paths."""
+    override = os.environ.get('PM_COMSOL_HOME', '').strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    candidates = []
+    if sys.platform == 'win32':
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\COMSOL') as key:
+                for index in range(winreg.QueryInfoKey(key)[0]):
+                    version = winreg.EnumKey(key, index)
+                    if re.fullmatch(r'COMSOL[0-9]+', version):
+                        try:
+                            with winreg.OpenKey(key, version) as sub:
+                                path = winreg.QueryValueEx(sub, 'COMSOLROOT')[0]
+                                candidates.append((int(version[6:]), Path(path)))
+                        except OSError:
+                            continue
+        except OSError:
+            pass
+    standard = Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'COMSOL'
+    for folder in standard.glob('COMSOL[0-9]*'):
+        if folder.name[6:].isdigit():
+            candidates.append((int(folder.name[6:]), folder/'Multiphysics'))
+    for _, path in sorted(candidates, key=lambda item: item[0], reverse=True):
+        if path.is_absolute() and (path/'bin/win64/comsolcompile.exe').is_file():
+            return path
+    return Path(r'E:\comsol\COMSOL64\Multiphysics')
+
+
+BASE = installation()
 ROOT = Path(__file__).resolve().parents[1] / '.runtime' / 'comsol'
 BATCH = BASE / 'bin/win64/comsolbatch.exe'
 SLAB = BASE / 'applications/Heat_Transfer_Module/Tutorials,_Conduction/heat_conduction_in_slab.mph'

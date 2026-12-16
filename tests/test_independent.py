@@ -1,5 +1,6 @@
 """Independent research and safe reuse of a system version, using an isolated store."""
 from pathlib import Path
+import json
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -20,6 +21,40 @@ class Independent(unittest.TestCase):
         self.core=Research(self.lab)
         self.project=dict(name='样品',spec=dict(kind='research',topic='custom',question='是否能满足要求？',inputs={}))
 
+    def test_legacy_convection_get_consult_and_study_share_a_read_only_proposal(self):
+        spec=dict(kind='research',topic='convection',question='LBM 瑞利伯纳德对流研究',
+                  inputs=dict(fluid='参数未知，请先帮我拟定一组'))
+        saved=self.db.save(dict(name='对流',spec=spec))
+        key=saved['id']
+        # Recreate the old undifferentiated estimate prompt, preserving the saved input.
+        import topics
+        from agent_core import decisions
+        old=topics.evaluate(spec,legacy_convection=True)
+        old['plan']=decisions._decision(spec,old)
+        self.assertIn('估算还需',old['next'])
+        with self.db.connect() as db:
+            db.execute('UPDATE designs SET result=? WHERE id=?',(json.dumps(old),key))
+        p=self.db.get(key)
+        self.assertEqual(p['spec'],spec)
+        self.assertEqual(p['result']['plan']['state'],'proposed')
+        self.assertFalse(p['result']['plan']['verified'])
+        with patch('codex_bridge.ask',return_value={'text':'建议','thread_id':'thread'}) as ask:
+            self.db.consult(key,1,'下一步？')
+            self.assertEqual(ask.call_args.args[1]['result'],p['result'])
+        with patch.object(self.lab,'start',side_effect=AssertionError):
+            study=self.core.start(dict(id=key,revision=1))
+        self.assertEqual(study['status'],'proposed')
+        self.assertEqual(study['used'],0)
+        self.assertNotIn('route',study)
+        self.assertEqual(study['topic_plan'],p['result'])
+        with self.db.connect() as db:
+            self.assertEqual(json.loads(db.execute('SELECT result FROM designs WHERE id=?',(key,)).fetchone()[0]),old)
+            db.execute('UPDATE designs SET result=? WHERE id=?',(json.dumps(dict(old,summary='changed')),key))
+        with self.assertRaisesRegex(ValueError,'保存新版本'):
+            self.core.start(dict(id=key,revision=1))
+        self.db.save(dict(id=key,name='新版',spec=spec,revision=1))
+        self.assertEqual(self.db.get(key,1)['result']['summary'],'changed')
+
     def test_draft_and_parent_version(self):
         origin=self.db.save(dict(name='回路',spec=dict(kind='cooling',pump=18,other=12,load=2,
                     inlet=25,flow=6,max_temp=65,candidates=[],evidence='missing')))
@@ -39,6 +74,16 @@ class Independent(unittest.TestCase):
             self.db.save(dict(self.project,spec=dict(self.project['spec'],origin=dict(link,extra=1))))
         with self.assertRaises(ValueError):
             self.db.save(dict(self.project,spec=dict(self.project['spec'],arbitrary='solver')))
+
+    def test_removed_project_preserves_the_study_but_cannot_advance_it(self):
+        project=self.db.save(self.project)
+        state=self.core.start(dict(id=project['id'],revision=1))
+        self.db.lifecycle(project['id'],1,'delete','active')
+        self.assertTrue(self.core.read(state['study'])['readonly'])
+        with patch.object(self.core,'_advance',side_effect=AssertionError), self.assertRaises(Conflict):
+            self.core.advance(dict(study=state['study'],seq=state['seq'],action='step'))
+        self.db.lifecycle(project['id'],1,'restore','deleted')
+        self.assertFalse(self.core.read(state['study'])['readonly'])
 
     def test_no_implicit_execution_or_cross_task_payloads(self):
         project=self.db.save(self.project)

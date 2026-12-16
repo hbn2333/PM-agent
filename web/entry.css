@@ -79,6 +79,9 @@ dialog:has(#entryForm){max-width:min(720px,96vw);padding-bottom:0}
 .entry-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
 #entryForm .entry-fields label{margin:6px 0;align-self:end}
 #entryForm .entry-fields input,#entryForm .entry-fields select{display:block;min-width:0}
+#entryAdvanced{margin-top:10px;padding:9px 12px;border:1px solid var(--line);border-radius:7px}
+#entryAdvanced summary{cursor:pointer;color:var(--text)}
+#entryAdvanced[open] summary{margin-bottom:6px}
 #entryForm .actions{
   position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);
   margin:17px calc(-1 * var(--entry-pad)) 0;padding:14px var(--entry-pad);

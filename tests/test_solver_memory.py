@@ -154,6 +154,23 @@ class SolverMemoryTests(unittest.TestCase):
         self.assertEqual(self.find()['exact']['run'],newer)
         self.assertTrue(self.verify(route,record))
 
+    def test_trash_hides_new_matches_but_does_not_revoke_a_pinned_snapshot(self):
+        store=self.lab.store
+        spec=dict(kind='research',topic='custom',question='对照研究',inputs={})
+        key=store.save(dict(name='来源',spec=spec))['id']
+        run=self.save(owner=key,revision=1)
+        self.audit(run)
+        mismatch=self.save(owner=key,revision=1,inputs=PCM|{'area':60})
+        store.lifecycle(key,1,'complete','active')
+        route,record=self.selected()
+        self.assertEqual(route['reuse'],run)
+        self.assertEqual(route['memory']['near'][0]['run'],mismatch)
+        store.lifecycle(key,1,'delete','completed')
+        self.assertEqual(self.find(),dict(exact=None,near=[]))
+        self.assertTrue(self.verify(route,record))
+        store.lifecycle(key,1,'restore','deleted')
+        self.assertEqual(self.find(),route['memory'])
+
     def test_recheck_blocks_forged_identity_target_and_modified_evidence(self):
         old=self.save(owner=self.other)
         self.audit(old)

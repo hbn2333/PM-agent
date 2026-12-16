@@ -1,7 +1,7 @@
 const research=(()=>{
  const labels={draft:'待提出假设',ready:'可继续',approval:'待确认',conditional:'待整件验证',review:'需复核',met:'目标满足',solver:'待授权',running:'计算中',tested:'对照完成',
    blocked:'存在缺口',waiting:'待补证据',budget:'预算用尽',paused:'已暂停',stopped:'已停止',
-   estimated:'仅估算',screened:'模型初筛通过',archived:'已归档'}
+   proposed:'拟定方案',estimated:'仅估算',screened:'模型初筛通过',archived:'已归档'}
  const keyNames={baseline:'原分层板',challenge:'下限对照',adjust:'调整层厚'}
  const b=(key,title,primary=false)=>btn('research/'+key,title,'',primary?'btn primary':'btn')
  const link=(key,title)=>btn('research/'+key,title,'','link')
@@ -11,7 +11,7 @@ const research=(()=>{
  const timelineFig=(s)=>s.replay||s.retime||s.nominal
  const inputTitle='A 层占比'
  let study=null,lock=null
- function context(){return `<div class="rsContext">${esc(item.name)}　·　v${item.revision}${item.latest!==item.revision?'　历史版本':''}</div>`}
+ function context(){return `<div class="rsContext">${esc(item.name)}　·　v${item.revision}${item.latest!==item.revision?'　历史版本':''}${item.lifecycle==='deleted'?'　回收站 · 只读':''}</div>`}
  function paint(body,studyId){
    modal('研究计划',`<section id="researchPane">${context()}${body}</section>`,studyId)
    $('modal').scrollTop=0
@@ -22,6 +22,9 @@ const research=(()=>{
  function menu(sources,seed,capabilities){
    if(item.spec.kind==='research'){
      const decision=item.result
+     if(decision.benchmark)return `<p>${esc(decision.next)}</p>
+       <div class="actions">${b('triage','登记基准方案',true)}
+       <small>仅保存本次参数和验证步骤，不会启动求解。</small></div>`
      const chosen=capabilities?.some(m=>m.eligible&&m.selected)
      return `${chosen?'':`<p>${esc(decision.plan?.next||decision.next)}</p>`}
        ${projectUI.capabilities(capabilities)}
@@ -57,7 +60,7 @@ const research=(()=>{
    paint(`${targets(item.result.requirements)}
     ${projectUI.returns(data.feedback)}
     ${history.length?`<h3>本版研究记录</h3><div class="rsList">${rows.join('')}</div>`:''}
-    ${item.latest===item.revision?`<h3>开启新一轮</h3>${projectUI.downstream(item)}${menu(sources,seed,data.capabilities)}
+    ${item.lifecycle==='deleted'?'<p>从回收站恢复后可继续研究。</p>':item.latest===item.revision?`<h3>开启新一轮</h3>${projectUI.downstream(item)}${menu(sources,seed,data.capabilities)}
        ${data.extensions?.length?`<h3>可用的本地扩展</h3><p>输入值和单位已匹配。请先核对适用条件，计算结果单独记录。</p>
           ${projectUI.methods({methods:data.extensions})}`:''}`:'<p>历史版本仅供查阅。</p>'}`)
    const form=$('rsForm')
@@ -184,7 +187,7 @@ const research=(()=>{
         ${b('hotspot','设计热学对照',true)}`:''
    const nav=`${followup}<div class="rsMinor">${sources}</div>`
    if(s.readonly||!['ready','budget','waiting'].includes(s.status))
-      return (s.readonly?'<p class="rsCall">设计已更新，本轮只供查阅。</p>':'')+nav
+      return (s.readonly?'<p class="rsCall">本轮只供查阅。</p>':'')+nav
    const mechanism=c.focus==='mechanism'
    const change=mechanism?link('switch:selection','切换到选型'):link('switch:mechanism','切换到机制')
    const t=Array.isArray(c.tests)&&c.tests.find(t=>t?.state==='recommended')
@@ -217,7 +220,7 @@ const research=(()=>{
      return `<div class="rsMinor">${link('view:'+s.parent,split?'返回流热复核':validation?'返回热学对照':'返回竞争假设')}${action}${child}</div>`
    }
    if(s.investigation==='comparison')return comparisonControls(s)
-   if(s.readonly)return '<p class="rsCall">设计已更新，本轮只供查阅。</p>'
+   if(s.readonly)return '<p class="rsCall">本轮只供查阅。</p>'
    if(s.investigation){
      const last=s.campaign?.trials?.at(-1)
      if(s.inquiry&&s.status==='draft')return inquiryUI.draft(s)
@@ -285,8 +288,9 @@ const research=(()=>{
      <div class="rsMinor">${['ready','approval'].includes(s.status)?link('pause','暂停研究'):''}${link('stop','结束本轮')}</div></div>`
  }
  function show(s){
-   if(s.project!==item.id||s.revision!==item.revision)return
+   if(!item||s.project!==item.id||s.revision!==item.revision)return
    study=s
+   if(item.lifecycle==='deleted')s={...s,readonly:true}
    const comparison=s.investigation==='comparison'
    const hot=s.investigation==='thermal_trial'
    const validation=s.investigation==='conjugate'
@@ -390,8 +394,10 @@ const research=(()=>{
  }
  async function action(arg){
    const [op,id]=arg.split(':')
+   if(!item)throw Error('请先新建或恢复研究。')
    if(op==='open'||op==='source')return open(id)
    if(op==='view')return show(await api('study?study='+id))
+   if(item.lifecycle==='deleted'&&op!=='record'&&op!=='export')throw Error('请先从回收站恢复研究。')
    if(op==='hydraulic')return prepare(op)
    if(op==='triage')return send('study',{id:item.id,revision:item.revision})
    if(!study||study.project!==item.id||study.revision!==item.revision)throw Error('请重新打开本版研究。')

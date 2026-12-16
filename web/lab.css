@@ -52,5 +52,42 @@ dialog:has(#labPane){max-width:min(790px,95vw);padding:22px 26px}
 .cuEntry .btn{color:var(--blue);border-color:var(--rule)}
 #labPane details{margin-top:12px}
 #labPane #recordView>.actions{gap:6px}#labPane #recordView>.actions button{padding-inline:10px}
+.rbcSettings,.rbcMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;border:0;padding:0;margin:0;min-width:0}
+.rbcSettings input,.rbcSettings select{display:block;min-width:0}
+.mpiGridHeader,.mpiMode{grid-column:1/-1}
+.mpiGridHeader{border-top:1px solid var(--line);padding-top:5px;margin-top:10px;font-size:13px}
+#labForm .mpiGridHeader label{display:flex;flex-direction:row;align-items:center;gap:6px;cursor:pointer;color:var(--text)}
+.mpiGridHeader input[type=checkbox]{margin:0;padding:0;width:14px;height:14px;accent-color:var(--blue)}
+.rbcSettings label small{margin-left:.4em}
+#rbcPlan{border-left:3px solid var(--blue)}
+.rbcBoundary{margin-top:11px;padding-top:9px;border-top:1px solid var(--line);line-height:1.8}
+.rbcBoundary span{display:inline-block}
+.rbcRun progress{display:block;accent-color:var(--blue);width:100%;height:9px;margin:9px 0}
+.rbcRun strong,.rbcMetrics b{font:500 16px var(--mono)}
+.rbcMetrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:5px 0 12px}
+.rbcMetrics b{display:block;overflow-wrap:anywhere}
+.rbcCurve{margin-bottom:12px}
+.rbcChart{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;gap:4px 8px;margin-top:8px;font:12px var(--mono);color:var(--muted)}
+.rbcChart>div:first-child{display:flex;flex-direction:column;justify-content:space-between;text-align:right}
+.rbcChart svg{height:clamp(94px,20vw,140px);margin:7px 0;overflow:visible}
+.rbcChart .between{grid-column:2}
+.rbcCurve i{display:inline-block;width:23px;vertical-align:middle;border-top:3px solid var(--accent)}
+.rbcCurve i.top{border-top:3px dashed var(--blue)}
+.flowProfile small{color:var(--accent)}.flowProfile small span{color:var(--blue)}
+.flowProfile .rbcChart svg{height:clamp(118px,20vw,168px)}
+.mpiFolder{display:block;margin-top:12px}
+.rbcField{margin:0;display:flex;flex-direction:column;gap:8px}
+.rbcField:only-child{grid-column:1/-1}
+.rbcField canvas{display:block;width:100%;height:auto;min-height:1px;margin:auto;border-radius:3px}
+.rbcField div{display:flex;align-items:center;gap:8px;font:12px var(--mono);color:var(--muted)}
+.rbcField i{flex:1;height:6px;border-radius:3px}
+@media(max-width:620px){
+ .rbcMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rbcChart{font-size:11px}
+ .rbcSettings{gap:0 8px}
+ .rbcSettings label small{margin-left:0;font-size:11px}
+ #labForm .rbcSettings>label{display:flex;flex-direction:column;justify-content:flex-end;font-size:12px}
+}
+@media(max-width:370px){.rbcSettings{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){#recordView .actions{bottom:-15px}#labPane .actions button{padding:6px 8px}}
 @media(max-width:620px){.labGroups,.labRows,.sparkGrid{grid-template-columns:minmax(0,1fr)}.lab-tabs{gap:4px 9px}.lab-tabs button:last-child{margin-left:0}.lab-tabs button{font-size:12px}dialog:has(#labPane){padding:15px}#labPane .between{flex-wrap:wrap}}

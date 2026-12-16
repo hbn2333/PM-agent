@@ -8,6 +8,8 @@ from fractions import Fraction
 import math
 import re
 
+from scripts import comsol_macro
+
 # Public units for a numeric plugin's fromDesign links. Never parse display labels.
 UNITS = {
     'capacity_kwh':'kWh','charge_h':'h','discharge_h':'h','charge_kw':'kW','discharge_kw':'kW',
@@ -19,6 +21,10 @@ UNITS = {
     'flux_mol_m2_s':'mol/(m²·s)','onset_c':'°C','end_c':'°C','latent_kj_kg':'kJ/kg',
     'mass_kg':'kg','temperature_c':'°C','axial':'W/(m·K)','transverse':'W/(m·K)','angle':'°',
     'min_conductivity':'W/(m·K)', 'htc_w_m2k':'W/(m²·K)',
+    'ra':'1', 'pr':'1', 're':'1',
+    'height_mm':'mm', 'nx':'1', 'ny':'1', 'cores':'1', 'k_w_mk':'W/(m·K)',
+    'h_w_m2k':'W/(m²·K)', 'fraction':'1', 'dp_pa':'Pa', 'mu_mpa_s':'mPa·s',
+    'capacity_j_m3k':'J/(m³·K)',
 }
 
 def _number(key, label, minimum=1e-30, maximum=1e30, *, source=False, **attrs):
@@ -78,10 +84,26 @@ _GOALS = {
                        scope='需要同向 K 和线性区确认。尚未接入通用非线性阻力曲线求解。'),
     'validation': dict(summary='用通道流参考解核对流动模型。',
                        output='速度剖面误差、质量收支与网格影响',
-                       scope='可运行固定通道基准。自定义边界和误差要求仅记录在研究中。'),
+                       scope='本机 MPI 可求解平行板泊肃叶流，允许自定义网格、运动黏度和中心速度。'),
 }
 _RESISTANCE = dict(key='goal', value='resistance')
 _VALIDATION = dict(key='goal', value='validation')
+_CONVECTION_GOALS = {
+    'benchmark': dict(summary='例如，想做瑞利–贝纳德对流，参数请帮我拟定。',
+                      given='研究问题。对流类型、几何、边界与已有参数均可选填。',
+                      output='建议工况、边界条件和验证步骤',
+                      scope='未知参数可留空。标准二维瑞利–贝纳德对流可在本机用 MPI 试算。其它工况可在下方指定几何、边界和控制参数。'),
+    'estimate': dict(summary='用同一位置的壁面热流和壁面至流体温差估算换热系数。',
+                     output='换热系数 h 和适用条件',
+                     scope='按 h = |q″| / |ΔT| 估算换热系数。请使用同位置、同工况的数据，并注明热流来源。'),
+}
+_CONVECTION_FIELDS = (
+    _select('regime', '对流类型', {'auto':'根据研究问题判断','natural':'自然对流',
+                                'forced':'强制对流','mixed':'混合对流'}, 'auto'),
+    _text('geometry', '几何与尺寸'), _text('thermal_boundary', '热边界条件'),
+    _text('flow_boundary', '流动边界条件'),
+    _number('ra', '瑞利数 Ra'), _number('pr', '普朗特数 Pr'), _number('re', '雷诺数 Re'),
+)
 _STORAGE_FIELDS = (
     _number('capacity_kwh', '所需可用容量 (kWh)', 0),
     _number('charge_h', '充满时限 (h)'), _number('discharge_h', '放完时限 (h)'),
@@ -96,6 +118,43 @@ _POROUS_FIELDS = (
     _K, _VISCOSITY, _DARCY,
     _select('structure', '已有孔结构', {'unknown':'暂缺', **_STRUCTURE['options']}, 'unknown'), *_KELVIN_CELL,
 )
+
+
+COMSOL_GOALS = {
+    'heat':dict(summary='计算底面受热、顶面对流散热的平板温度场。',
+                given='长、厚、导热系数、热流密度、受热比例、环境温度与换热系数',
+                output='最高温度、温度场、热量收支及全幅受热的解析对照',
+                scope='二维稳态均匀平板。底面居中加热，顶面按给定换热系数散热，其余边界绝热。'),
+    'flow':dict(summary='给定压降，计算平行板间充分发展层流的轴向速度。',
+                given='流道长度、板间距、压降和动力黏度',
+                output='轴向速度场、单位宽度体积流量及解析剖面误差',
+                scope='二维稳态牛顿流体。求解轴向动量方程，两板无滑移，忽略入口发展段和局部损失。'),
+    'channel':dict(summary='在给定的抛物线速度场下求解受热通道的温度场。',
+                   given='通道尺寸、压降、动力黏度、入口温度、导热系数、体积热容和加热条件',
+                   output='温度场、最高温度、出口温度和热量收支',
+                   scope='二维稳态对流扩散。速度由充分发展层流解析解给定，底面居中受热，上板绝热，入口给定总热通量条件，出口法向导热通量为零。'),
+}
+COMSOL_NAMES = {'heat':'平板导热','flow':'平行板流动','channel':'通道受热'}
+
+
+def _macro_fields():
+    yield _select('goal','求解模型',COMSOL_NAMES,'heat') | dict(required=True)
+    for key, label in [('length_mm','长度 (mm)'), ('height_mm','板厚或板间距 (mm)')]:
+        yield _number(key,label,*comsol_macro.RANGES[key])
+    yield _number('nx','横向单元数',2,2**31-1)
+    yield _number('ny','纵向单元数',2,2**31-1)
+    yield _number('cores','计算核心数 (0 为自动)',0,2**31-1,advanced=True)
+    for key,label,models in (
+        ('inlet_c','环境或入口温度 (°C)',['heat','channel']),
+        ('k_w_mk','导热系数 (W/(m·K))',['heat','channel']),
+        ('flux_w_m2','底部热流密度 (W/m²)',['heat','channel']),
+        ('fraction','受热长度占比 (0 至 1，不含 0)',['heat','channel']),
+        ('h_w_m2k','顶面换热系数 (W/(m²·K))',['heat']),
+        ('dp_pa','流道压降 (Pa)',['flow','channel']),
+        ('mu_mpa_s','动力黏度 (mPa·s)',['flow','channel']),
+        ('capacity_j_m3k','体积热容 (J/(m³·K))',['channel']),
+    ):
+        yield _number(key,label,*comsol_macro.RANGES[key],advanced=True,when=dict(key='goal',value=models))
 
 
 _TOPICS = [
@@ -130,6 +189,11 @@ _TOPICS = [
     _topic('general-storage', 'component', '一般储热设计', 'ready',
            '根据可用容量和充放热时限，确定储热部件的功率要求。', '可用容量、充热和放热功率下限',
            '适用于不同储热介质。按无损能量平衡初筛，核对同工况实测容量及持续功率。', *_STORAGE_FIELDS),
+    _topic('comsol','component','COMSOL 宏观仿真','ready',
+           '用本机 COMSOL 求解平板导热、平行板流动或通道受热问题。',
+           '有限元场分布、核查指标与可继续编辑的 MPH 模型',
+           '二维稳态矩形域。可自定义网格，自动选择本机计算核心数。',
+           *_macro_fields(), goals=COMSOL_GOALS),
     _topic('foam-heat', 'component', '泡沫材料传热设计', 'limited',
            '检查指定工况下的热点温度和部件压降。', '热阻上限、估算热点温度和压降余量',
            '用整件热阻和压降初筛，材料参数不能直接代替整件数据。',
@@ -173,18 +237,23 @@ _TOPICS = [
     _topic('heat', 'meso', 'LBM 传热研究', 'benchmark',
            '给定温差，考察多孔介质热流和等效导热系数。', '热流收支与等效导热系数',
            '可运行固定导热基准，或由稳态一维热流反算等效导热系数。', _MATERIAL, _LENGTH, _DELTA, _FLUX),
-    _topic('convection', 'meso', 'LBM 对流研究', 'benchmark',
-           '考察壁面与流体间的换热。', '换热系数、质量与能量收支',
-           '可运行固定对流基准，或按同位置壁面热流和壁面至流体温差估算换热系数。',
-           _FLUID, _SPEED, _DELTA, _FLUX),
+    _topic('convection', 'meso', 'LBM 对流研究', 'limited',
+           '为自然、强制或混合对流拟定算例，也可用已有数据估算换热系数。', '换热系数、质量与能量收支',
+           '几何与边界按研究问题设置。可离线拟定参数和审查监测记录。',
+           _select('goal','研究目标',{'benchmark':'拟定对流算例','estimate':'估算换热系数'},'benchmark') | dict(required=True),
+           _text('fluid','流体或参数偏好（选填）'),
+           *[f | dict(when=dict(key='goal',value='benchmark'), advanced=True) for f in _CONVECTION_FIELDS],
+           _SPEED | dict(advanced=True),
+           *[f | dict(when=dict(key='goal',value='estimate')) for f in (_DELTA, _FLUX)],
+           goals=_CONVECTION_GOALS),
     _topic('mass', 'meso', 'LBM 传质研究', 'benchmark',
            '考察组分通量和有效扩散系数。', '有效扩散系数、组分收支和浓度界限',
            '可运行固定传质基准，或由稳态一维纯扩散数据反算有效扩散系数。',
            _text('species', '组分与介质'), _LENGTH, _number('delta_mol_m3', '浓度差绝对值 (mol/m³)'),
            _number('flux_mol_m2_s', '扩散通量绝对值 (mol/(m²·s))', source=True)),
-    _topic('phase', 'meso', 'LBM 相变研究', 'planned',
+    _topic('phase', 'meso', 'LBM 相变研究', 'benchmark',
            '跟踪相变界面与潜热输运。', '完全相变潜热、液相率与焓收支检查计划',
-           '可估算完全相变潜热。LBM 相变求解器尚未接入。', _MATERIAL,
+           '可用焓法 LBM 求解二维纯导热熔化，或估算完全相变潜热。', _MATERIAL,
            _number('onset_c', '相变区间下限 (°C)', -273.15), _number('end_c', '相变区间上限 (°C)', -273.15),
            _number('latent_kj_kg', '比潜热 (kJ/kg)', source=True), _number('mass_kg', '相变材料质量 (kg)')),
     _topic('material', 'micro', '材料物性', 'limited',
@@ -617,24 +686,124 @@ _FIELDS = {
 }
 
 
+def _convection_parameters(text, d):
+    # Only take explicit, single-valued assignments as hints. Structured fields win.
+    values = {}
+    for k in ('ra','re','pr'):
+        hints = re.findall(r'(?<![a-z])' + k + r'\s*[=＝:：]\s*'
+                           r'(\d*\.?\d+(?:e[+-]?\d+)?)(?![a-z0-9.^×*])',text,re.I)
+        if k in d:
+            values[k] = d[k]
+        elif len(hints)==1 and 1e-30 <= float(hints[0]) <= 1e30:
+            values[k] = float(hints[0])
+    regime = d.get('regime', 'auto')
+    if regime == 'auto':
+        driven = ('re' in values or 'velocity_m_s' in d or
+                  re.search(r'强[迫制]对流|通流|管内流|来流|速度入口|入口流速|forced convection',text,re.I))
+        if re.search(r'混合对流|mixed convection',text,re.I) or (driven and 'ra' in values):
+            regime = 'mixed'
+        else:
+            regime = 'forced' if driven else 'natural'
+    if (regime == 'forced' and 'ra' in d) or (regime == 'natural' and 're' in d):
+        raise ValueError('同时考虑浮力和外部驱动时，请选择混合对流。')
+    b = dict(case=regime, pr=values.get('pr', .71))
+    if regime != 'forced':
+        b['ra'] = values.get('ra', 10000)
+    if regime != 'natural':
+        b['re'] = values.get('re', 100)
+    b['suggested'] = [key for key in ('ra','re','pr') if key in b and key not in values]
+    return b
+
+
+def rbc_lattice(ra, pr, height):
+    """Match Ra and Pr with unit wall temperature drop and lattice free-fall speed ≤ 0.05."""
+    alpha = min(.03, .05 * height / math.sqrt(ra * pr))
+    nu = pr * alpha
+    return dict(alpha=alpha, nu=nu, g_beta=ra * nu * alpha / height**3)
+
+
+def _convection(spec, d):
+    """Propose a dimensionless study. Running a supported case needs a separate request."""
+    conditions = {key:d[key] for key in ('fluid','geometry','thermal_boundary','flow_boundary') if key in d}
+    text = ' '.join([spec['question'], *conditions.values()])
+    b = _convection_parameters(text,d)
+    regime = b['case']
+    label = {'natural':'自然对流','forced':'强制对流','mixed':'混合对流'}[regime]
+    names = {'ra':'瑞利数 Ra', 're':'雷诺数 Re', 'pr':'普朗特数 Pr'}
+    metrics = {name + ('（建议）' if k in b['suggested'] else ''):_fmt(b[k])
+               for k,name in names.items() if k in b}
+    if 'velocity_m_s' in d:
+        conditions['velocity'] = _fmt(d['velocity_m_s']) + ' m/s'
+    rb = re.search(r'瑞[利丽麗][\s·—–-]*[贝伯貝][纳納]德|rayleigh[\s–—-]*b[eé]nard|'
+                   r'(?<![a-z])rbc(?![a-z])|下热上冷|底部加热.*顶部冷', text, re.I)
+    if rb and regime == 'natural':
+        label = '瑞利–贝纳德对流'
+        b['case'] = 'rayleigh-benard'
+        # Avoid imposing a 2-D periodic cell on user-defined geometry or wall conditions.
+        custom = re.search(r'三维|3d|侧壁|方腔|正方形|正方体|绝热|[恒定]热流|热流边界|'
+                           r'非周期|自由滑移|自由表面|滑移壁|圆柱|多孔|旋转|三角|球形|侧边|封闭|非牛顿|'
+                           r'cavity|side\s*wall|square|insulated|adiabatic|free[- ]slip|non[- ]?periodic|'
+                           r'rotating|porous|cylind|heat flux|(?:宽高比|高宽比|aspect ratio)\s*[为=:：]?\s*\d|\d\s*[×x*]\s*\d+\s*[×x*]\s*\d',text,re.I)
+        if not custom:
+            conditions.setdefault('thermal_boundary','下热上冷，两板恒温，水平方向周期')
+            conditions.setdefault('flow_boundary','上下板无滑移，左右周期')
+            if 'geometry' not in d and 'thermal_boundary' not in d:
+                label = '二维' + label
+                shape=re.search(r'(?<![\d.])(\d{1,9})\s*[×xX*]\s*(\d{1,9})(?![\d.])',spec['question'])
+                nx,ny=map(int,shape.groups()) if shape else (200,100)
+                if min(nx,ny)<4:
+                    raise ValueError('二维格点数至少为 4 × 4。')
+                b.update(grid=[nx,ny], bottom=1, top=0, **rbc_lattice(b['ra'], b['pr'], ny))
+                if 'flow_boundary' not in d and 'velocity_m_s' not in d:
+                    b['local_solver'] = 'rbc-mpi'
+                metrics.update({'二维网格':f'{nx} × {ny}','无量纲壁温':'下板 1 · 上板 0'})
+                conditions['geometry'] = f'宽高比 {nx/ny:g}，板间有效高度 H = {ny} 格'
+                conditions['initial'] = '静止起步，密度 1，在线性温度场上叠加幅值 0.001 的正弦扰动'
+                conditions['lattice'] = f"热扩散率 α = {_fmt(b['alpha'])}，运动黏度 ν = {_fmt(b['nu'])}，浮力系数 gβ = {_fmt(b['g_beta'])}"
+        action = '先关闭浮力，检查纯导热时 Nu 是否接近 1。再开启浮力，比较上下板平均热流并跟踪 Nu 随时间的变化。'
+    elif regime == 'natural':
+        action = '保持几何和热边界不变，先关闭浮力检查导热解，再开启浮力比较流场与平均换热量。'
+    elif regime == 'forced':
+        action = '先核对等温流场的流量收支，再加入热边界，比较壁面热流与流体净吸热量。'
+    else:
+        action = '先固定外部驱动并关闭浮力，再开启浮力，比较两组速度场与平均换热量。'
+    if b.get('local_solver'):
+        summary = f'{label}基准方案。可在本机选择网格和 MPI 进程数。'
+        scope = '本机计算采用水平周期、上下恒温无滑移的二维模型。结果按版本保存在实验记录中，需另行核对收敛性和网格误差。'
+    else:
+        summary = f'建议从{label}基准开始。下列参数可调整，尚未运行仿真。'
+        scope = '对照质量和能量收支，加密网格后复查换热量。当前提供算例方案和日志审查，求解需在外部完成。'
+    return _result('benchmark', summary, action, scope,
+                   _method('monitor','审查对流监测记录','有计算结果后，导入流场和热场的监测 CSV。'),
+                   metrics=metrics, benchmark=b, conditions=conditions)
+
+
 def _transport(topic, d):
     tool, name, quantity, audit, label, unit, keys, calculate = _FIELDS[topic['id']]
     methods = []
-    if tool:
+    estimate = topic['id']=='convection' and d.get('goal')=='estimate'
+    scope = topic['scope']
+    if topic['id']=='convection':
+        # Keep the original wording for pre-goal version fingerprints.
+        scope = (_CONVECTION_GOALS['estimate']['scope'] if estimate else
+                 '可运行固定对流基准，或按同位置壁面热流和壁面至流体温差估算换热系数。')
+    if tool and not estimate:
         methods.append(_method(tool, name+'基准', '仅验证固定算例，不能代替本项目数据。'))
     if topic['layer'] == 'meso':
         methods.append(_method('monitor', name+'数值审查', audit))
     if set(keys) <= d.keys():
         value = calculate(*(d[k] for k in keys))
         return _result('estimate', f'{label} {_fmt(value)} {unit}。尚未求解空间分布。',
-                       audit, topic['scope'], *methods, metrics={'条件估算':f'{_fmt(value)} {unit}'},
+                       audit, scope,
+                       *methods, metrics={'条件估算':f'{_fmt(value)} {unit}'},
                        assessment=_estimate(quantity, value, unit))
     missing = [f['label'] for f in topic['fields'] if f['key'] in keys and f['key'] not in d]
-    return _result('benchmark' if tool else 'missing', topic['scope'],
+    return _result('benchmark' if tool and not estimate else 'missing',
+                   '尚不能估算换热系数。' if estimate else scope,
                    '估算还需' + '、'.join(missing) + '。', audit, *methods, _EDIT)
 
 
-def evaluate(spec, source=''):
+def evaluate(spec, source='', *, legacy_convection=False):
     """Build a JSON-ready plan without opening a project, plugin or solver."""
     topic, d = _validate(spec, source)
     key = topic['id']
@@ -642,7 +811,21 @@ def evaluate(spec, source=''):
                 'foam-flow':lambda data: _pressure(data, foam=True),
                 'flow':_flow, 'geometry':_geometry, 'pressure':_pressure, 'foam-heat':_heat_design,
                 'foam-storage':_storage, 'material':_material}
-    if key in planners:
+    if key == 'comsol':
+        goal=d.get('goal','heat')
+        if any(f['key'] in d and 'when' in f and goal not in f['when']['value'] for f in topic['fields']):
+            raise ValueError('请核对当前 COMSOL 模型使用的物性和边界条件。')
+        comsol_macro.validate({k:v for k,v in d.items() if k!='goal'} | dict(model=goal))
+        info=COMSOL_GOALS[goal]
+        result=_result('benchmark',info['summary'],'在对话中要求运行并分析，或打开“本机计算”确认参数。',
+                       info['scope'],metrics={'有限元模型':COMSOL_NAMES[goal],'核查目标':info['output']})
+    elif key == 'convection' and not legacy_convection:
+        measured = {'delta_k','flux_w_m2'} & d.keys()
+        goal = d.get('goal','estimate' if measured else 'benchmark')
+        if any(f['key'] in d and f.get('when',{}).get('value',goal)!=goal for f in topic['fields']):
+            raise ValueError('请按研究目标分别填写算例条件或换热系数估算数据。')
+        result = _convection(spec,d) if goal=='benchmark' else _transport(topic,d)
+    elif key in planners:
         result = planners[key](d)
     elif key in _FIELDS:
         result = _transport(topic, d)
@@ -654,13 +837,13 @@ def evaluate(spec, source=''):
     result['title'] = topic['title']
     result['components'] = [topic['title']]
     if not result['requirements']:
-        output = _GOALS[d['goal']]['output'] if key == 'flow' and 'goal' in d else topic['output']
+        output = topic.get('goals',{}).get(d.get('goal'),topic)['output']
         result['requirements'].append(dict(name='目标', value=output))
     estimate = result.get('assessment', {}).get('evidence') == 'estimate'
     result['steps'] = [
         dict(name='研究问题', state='ok', detail=spec['question'].strip()),
         dict(name='判据与适用范围', state='ok', detail=result['strategy']),
-        dict(name='模型估算' if estimate else '现有证据',
+        dict(name='拟定方案' if 'benchmark' in result else '模型估算' if estimate else '现有证据',
              state='ok' if result['status']=='feasible' else 'warn', detail=result['summary']),
         dict(name='下一步', state='warn' if estimate or result['status']=='insufficient' else 'ok',
              detail=result['next']),

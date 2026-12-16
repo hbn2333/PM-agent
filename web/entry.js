@@ -11,7 +11,8 @@ const entry=(()=>{
   function shown(topic,field,values){
     if(!field.when)return true
     const {key,value}=field.when
-    return values[key]===value&&shown(topic,topic.fields.find(f=>f.key===key),values)
+    const matches=Array.isArray(value)?value.includes(values[key]):values[key]===value
+    return matches&&shown(topic,topic.fields.find(f=>f.key===key),values)
   }
   const describe=(topic,values)=>({...topic,...topic.goals?.[values.goal]})
   const needsSource=(topic,values)=>topic.fields.some(f=>
@@ -84,7 +85,7 @@ const entry=(()=>{
       </div>`
   }
   function preview(topic,values){
-    const {summary,output,scope}=describe(topic,values)
+    const {summary,output,scope,given}=describe(topic,values)
     const goal=topic.fields.find(f=>f.key==='goal'&&f.type==='select')
     const choices=goal?`<div class="entry-choices" role="group" aria-label="${esc(goal.label)}">
       ${Object.entries(goal.options).map(([key,label])=>`<button type="button" data-goal="${esc(key)}" aria-pressed="${key===values.goal}">${esc(label)}</button>`).join('')}
@@ -97,7 +98,7 @@ const entry=(()=>{
       <p>${esc(summary)}</p></div>
       ${schematic(topic)}${choices}
       <dl class="entry-summary">
-        <dt>给定条件</dt><dd>${esc(inputs)}</dd>
+        <dt>给定条件</dt><dd>${esc(given||inputs)}</dd>
         <dt>预期结果</dt><dd>${esc(output)}</dd>
         <dt>适用范围</dt><dd>${esc(scope)}</dd>
       </dl>
@@ -112,17 +113,21 @@ const entry=(()=>{
       const value=project?project.spec.inputs[key]:choices[key]??initial?.inputs?.[key]??field.default
       if(value!=null)inputs[key]=value
     }
+    // Pre-existing estimates have no goal. Keep their readings visible when editing or copying.
+    if(project&&topic.id==='convection'&&!inputs.goal)
+      inputs.goal=['delta_k','flux_w_m2'].some(k=>k in inputs)?'estimate':'benchmark'
+    if(topic.id==='convection'&&inputs.goal==='benchmark')inputs.regime??='auto'
     const copy=!!project&&project.latest!==project.revision
     return {
       name:copy?project.name.slice(0,75)+' · 副本':project?.name??sample?.name??topic.title,
       source:project?.source??sample?.source??'',question:project?project.spec.question:initial?.question??'',
-      example:!!sample,
+      example:!!sample,benchmark:project?.result?.benchmark,
       origin:project?project.spec.origin:origin,inputs,copy,
       copyFrom:copy?{id:project.id,revision:project.revision}:null,
       current:project&&!copy?{id:project.id,revision:project.revision}:null
     }
   }
-  function control(topic,field,values){
+  function control(topic,field,values,benchmark){
     const {key,label,type,options,required,min,max,allowed}=field
     const hidden=!shown(topic,field,values)
     const attrs=`name="${esc(key)}"${required?' required':''}`
@@ -135,9 +140,11 @@ const entry=(()=>{
         `<option value="${esc(v)}"${v===value?' selected':''}>${esc(text)}</option>`).join('')}</select>`
     }else{
       const bounds=(min==null?'':` min="${esc(min)}"`)+(max==null?'':` max="${esc(max)}"`)
-      const kind=type==='number'?'type="number" step="any"':'type="text" maxlength="500"'
+      const step=topic.id==='comsol'&&['cores','nx','ny'].includes(key)?'1':'any'
+      const kind=type==='number'?`type="number" step="${step}"`:'type="text" maxlength="500"'
       const list=allowed?` list="entry-${esc(key)}"`:''
-      input=`<input ${attrs} ${kind} value="${esc(value)}"${bounds}${disabled}${list}>`
+      const hint=benchmark?.suggested?.includes(key)?` placeholder="建议 ${esc(benchmark[key])}"`:''
+      input=`<input ${attrs} ${kind} value="${esc(value)}"${hint}${bounds}${disabled}${list}>`
       if(allowed)input+=`<datalist id="entry-${esc(key)}">${allowed.map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist>`
     }
     return `<label${hidden?' hidden':''}>${esc(label)}${required?'<span> *</span>':''}${input}</label>`
@@ -146,6 +153,12 @@ const entry=(()=>{
     const {origin,copy,current,example}=d
     const {summary,scope}=describe(topic,d.inputs)
     const requireSource=needsSource(topic,d.inputs)
+    const fields=topic.fields.filter(f=>!f.linkedOnly||origin)
+    const extra=fields.filter(f=>f.advanced)
+    const controls=list=>`<div class="entry-fields">${list.map(f=>control(topic,f,d.inputs,d.benchmark)).join('')}</div>`
+    const advanced=extra.length?`<details id="entryAdvanced"${extra.some(f=>shown(topic,f,d.inputs))?'':' hidden'}${extra.some(f=>d.inputs[f.key]!=null&&d.inputs[f.key]!==f.default)?' open':''}>
+      <summary>${advancedTitle(topic,d.inputs.goal)}</summary>
+      ${controls(extra)}</details>`:''
     const ref=origin?`<div class="entry-ref">上游研究　<b>${esc(origin.name||origin.id.slice(0,8))} · v${esc(origin.revision)}</b>
       <small>修改本研究的条件不会改动上游记录。</small></div>`:''
     return `<form id="entryForm">
@@ -154,7 +167,7 @@ const entry=(()=>{
       <label>研究名称 <span>*</span><input name="name" required maxlength="80" value="${esc(d.name)}"></label>
       <label>研究问题 <span>*</span><textarea name="question" required maxlength="500" rows="2" placeholder="${esc(summary)}">${esc(d.question)}</textarea></label>
       ${topic.fields.length?`<div class="entry-divider"><b>已知条件</b><small>带 * 的项目必填，未知数据请留空。</small></div>
-        <div class="entry-fields">${topic.fields.filter(f=>!f.linkedOnly||origin).map(f=>control(topic,f,d.inputs)).join('')}</div>`:''}
+        ${controls(fields.filter(f=>!f.advanced))}${advanced}`:''}
       <label>数据来源、适用工况与假设 <span id="entrySourceMark"${requireSource?'':' hidden'}>* 请注明证据出处</span>
         <textarea name="source" maxlength="500" rows="2"${requireSource?' required':''} placeholder="记录试验编号、文献出处或采用的假设">${esc(d.source)}</textarea></label>
       ${Object.keys(evidence).some(k=>d.inputs[k]==='yes')?'<div class="entry-ref" id="entryScope" role="status">修改工况或来源后，请重新确认沿用的证据。只改限值可直接复核。</div>':''}
@@ -165,6 +178,10 @@ const entry=(()=>{
         <button type="submit" class="btn primary">${current?'保存新版本':copy?'保存副本':'创建研究'}</button>
       </div>
     </form>`
+  }
+  function advancedTitle(topic,goal){
+    if(topic.id==='comsol')return '工况与物性（选填）'
+    return goal==='estimate'?'流动条件（选填）':'几何、边界与对流参数（选填）'
   }
   function readInputs(topic,raw,validate){
     const inputs={}
@@ -209,9 +226,14 @@ const entry=(()=>{
       for(const f of topic.fields){
         if(!f.when)continue
         const input=panel.elements.namedItem(f.key)
+        if(!input)continue
         const active=shown(topic,f,values)
         input.disabled=!active
         input.closest('label').hidden=!active
+      }
+      if($('entryAdvanced')){
+        $('entryAdvanced').hidden=!topic.fields.some(f=>f.advanced&&shown(topic,f,values))
+        $('entryAdvanced').querySelector('summary').textContent=advancedTitle(topic,values.goal)
       }
       const required=needsSource(topic,values)
       panel.elements.namedItem('source').required=required

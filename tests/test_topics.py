@@ -27,10 +27,103 @@ DARCY = dict(FILTER, viscosity_mpa_s=1, k_m2=1e-10, darcy='yes')
 
 
 class TopicTests(unittest.TestCase):
+    def test_convection_question_can_request_a_plan_without_measurements(self):
+        for name in ('瑞利伯纳德', '瑞利–贝纳德', 'Rayleigh-Bénard', 'RBC', '下热上冷'):
+            with self.subTest(name=name):
+                s = dict(spec('convection', fluid='参数不清楚，请帮我拟定'), question=f'LBM {name} 对流研究')
+                result = topics.evaluate(s)
+                self.assertEqual(result['decision'], 'benchmark')
+                self.assertIn('瑞利', result['summary'])
+                self.assertNotIn('估算还需', str(result))
+                self.assertNotIn('edit', methods(result))
+                self.assertNotIn('convection', methods(result))  # side-heated cavity only
+                self.assertNotIn('assessment', result)
+                self.assertIn('Nu', str(result))
+                self.assertNotIn('delta_k', s['inputs'])
+                b = result['benchmark']
+                self.assertEqual(b['case'], 'rayleigh-benard')
+                self.assertEqual((b['ra'], b['pr']), (10000, .71))
+                self.assertEqual(b['grid'], [200,100])
+                self.assertEqual((b['bottom'], b['top']), (1,0))
+                self.assertAlmostEqual(b['nu']/b['alpha'], b['pr'])
+                self.assertAlmostEqual(b['g_beta']*100**3/(b['nu']*b['alpha']), b['ra'])
+
+    def test_convection_intent_and_estimate_are_independent(self):
+        for inputs in ({}, {'fluid':'不知道参数，帮我拟定一下吧'}, {'goal':'benchmark'}):
+            result = plan('convection', **inputs)
+            self.assertEqual(result['benchmark']['case'], 'natural')
+            self.assertNotIn('convection', methods(result))
+            self.assertNotIn('方腔', str(result))
+            self.assertNotIn('估算还需', str(result))
+            self.assertIn('10000', str(result['requirements']))
+        s = dict(spec('convection', goal='benchmark', ra=3000, pr=1),question='RBC 对照')
+        b = topics.evaluate(s)['benchmark']
+        self.assertEqual((b['ra'], b['pr']), (3000,1))
+        self.assertAlmostEqual(b['g_beta']*100**3/(b['nu']*b['alpha']), 3000)
+        for inputs in ({'delta_k':5}, {'goal':'estimate'}, {'goal':'estimate','delta_k':5}):
+            result = plan('convection', **inputs)
+            self.assertNotIn('benchmark', result)
+            self.assertIn('热流密度', result['next'])
+        with self.assertRaisesRegex(ValueError, '来源'):
+            topics.evaluate(spec('convection',goal='estimate',delta_k=5,flux_w_m2=100))
+        result = plan('convection', goal='estimate',delta_k=5,flux_w_m2=100)
+        self.assertEqual(result['assessment']['value'], 20)
+        self.assertNotIn('convection', methods(result))
+
+    def test_custom_convection_conditions_take_priority_over_templates(self):
+        inputs=dict(goal='benchmark',regime='forced',geometry='波纹管',thermal_boundary='壁面恒热流',
+                    flow_boundary='定流量入口',re=250,pr=6)
+        s=dict(spec('convection',**inputs),question='我想做强制对流 benchmark')
+        p=topics.evaluate(s)
+        self.assertEqual(p['benchmark']['case'],'forced')
+        self.assertEqual(p['benchmark']['re'],250)
+        self.assertNotIn('ra',p['benchmark'])
+        for text in ('波纹管','壁面恒热流','定流量入口'):
+            self.assertIn(text,str(p))
+        for text in ('方腔','下热上冷','热流密度绝对值','估算还需'):
+            self.assertNotIn(text,str(p))
+        self.assertEqual(methods(p),['monitor'])
+        for name,regime in [('管内强迫对流','forced'),('mixed convection','mixed'),('自然对流','natural')]:
+            b=topics.evaluate(dict(spec('convection'),question=name))['benchmark']
+            self.assertEqual(b['case'],regime)
+            self.assertEqual('ra' in b,regime!='forced')
+            self.assertEqual('re' in b,regime!='natural')
+
+    def test_convection_respects_written_values_and_partial_boundaries(self):
+        s=dict(spec('convection', fluid='水，Pr=6.1'),question='RBC，三维，侧壁绝热，Ra=3e3')
+        result=topics.evaluate(s)
+        self.assertEqual(result['benchmark']['ra'],3000)
+        self.assertEqual(result['benchmark']['pr'],6.1)
+        self.assertIn('水',str(result['conditions']))
+        self.assertNotIn('二维',str(result))
+        self.assertNotIn('左右周期',str(result))
+        s.update(question='Rayleigh–Bénard，Pr=0.8',inputs=dict(pr=1,thermal_boundary='下热上冷'))
+        result=topics.evaluate(s)
+        self.assertEqual(result['benchmark']['pr'],1)
+        self.assertEqual(result['benchmark']['case'],'rayleigh-benard')
+        self.assertEqual(result['conditions']['thermal_boundary'],'下热上冷')
+        self.assertIn('flow_boundary',result['conditions'])
+        s.update(question='通道换热',inputs=dict(flow_boundary='速度入口，出口定压'))
+        self.assertEqual(topics.evaluate(s)['benchmark']['case'],'forced')
+        s['inputs']['ra']=5000
+        self.assertEqual(topics.evaluate(s)['benchmark']['case'],'mixed')
+        self.assertEqual(plan('convection',velocity_m_s=.02)['benchmark']['case'],'forced')
+        self.assertNotIn('估算还需',str(plan('convection',goal='benchmark',velocity_m_s=.02)))
+        s.update(question='瑞利贝纳德对流，不知道网格和热流，帮我拟定',inputs={})
+        self.assertEqual(topics.evaluate(s)['benchmark']['grid'],[200,100])
+        s.update(question='强制对流，Re=200 到 300，Pr=0.7',inputs={})
+        self.assertEqual(topics.evaluate(s)['benchmark']['case'],'forced')
+
+    def test_incompatible_convection_fields_cannot_be_silently_ignored(self):
+        for data in [dict(goal='estimate',ra=3000),dict(goal='benchmark',delta_k=5),
+                     dict(goal='benchmark',regime='forced',ra=1000)]:
+            with self.subTest(inputs=data), self.assertRaises(ValueError):
+                plan('convection',**data)
+
     def test_catalog_and_empty_drafts(self):
         catalog = topics.catalog()
         self.assertCountEqual([t['id'] for t in catalog], [
-            'storage', 'cooling', 'general-heat', 'general-flow', 'general-storage',
+            'storage', 'cooling', 'general-heat', 'general-flow', 'general-storage', 'comsol',
             'foam-storage', 'foam-heat', 'foam-flow', 'geometry', 'pressure',
             'flow', 'heat', 'convection', 'mass', 'phase', 'material', 'interface', 'custom'])
         self.assertEqual({t['layer'] for t in catalog}, {'system','component','meso','micro'})
@@ -68,7 +161,7 @@ class TopicTests(unittest.TestCase):
     def test_design_choices_are_general_or_foam_with_filter_as_example_only(self):
         entries = [t for t in topics.catalog() if t['layer']=='component' and t['id']!='custom']
         self.assertEqual([t['title'] for t in entries if t.get('entry')!='example'], [
-            '一般传热设计', '一般流动设计', '一般储热设计',
+            '一般传热设计', '一般流动设计', '一般储热设计', 'COMSOL 宏观仿真',
             '泡沫材料传热设计', '泡沫材料流动设计', '泡沫材料储热设计', '泡沫结构生成'])
         self.assertEqual([t['id'] for t in entries if t.get('entry')=='example'], ['pressure'])
         self.assertEqual(plan('pressure', **DARCY)['title'], '多孔滤芯压降')

@@ -17,7 +17,17 @@ ROOT = Path(__file__).resolve().parent
 RUNS = ROOT / '.runtime'
 BUSY = threading.Lock()
 CONSULTING = threading.Lock()
+# Serialize a consultation's registration and write-back with a committed deletion.
+# The Codex call itself holds neither this lock nor a database transaction.
+_CHAT_GUARD = threading.Lock()
+_ACTIVE_CHATS = {}
 LATEST = object()
+_LIFECYCLE = """CASE WHEN f.deleted_at IS NOT NULL THEN 'deleted'
+                     WHEN f.completed THEN 'completed' ELSE 'active' END"""
+_TRANSITIONS = {
+    'complete': ('active',), 'reopen': ('completed',),
+    'delete': ('active','completed'), 'restore': ('deleted',),
+}
 FIELDS = {
     'research': {'topic','question','inputs','origin'},
     'storage': {'periods', 'efficiency', 'limit', 'capacity'},
@@ -28,6 +38,26 @@ FIELDS = {
 
 class Conflict(ValueError):
     pass
+
+
+class _ActiveChat:
+    """Only this request's callback can update its in-memory status."""
+
+    def __init__(self, revision):
+        self.revision = revision
+        self.cancel = threading.Event()
+        self.status = dict(phase='connecting', attempt=1,
+                           max_attempts=1+len(codex_bridge.RETRY_DELAYS), detail='')
+
+    def on_status(self, status):
+        with _CHAT_GUARD:
+            if not self.cancel.is_set():
+                self.status = {k: status[k] for k in ('phase', 'attempt', 'max_attempts', 'detail')}
+
+    def compute_status(self, phase, run, detail):
+        with _CHAT_GUARD:
+            if not self.cancel.is_set():
+                self.status = dict(phase=phase,run=run,detail=detail)
 
 
 def dump(data):
@@ -101,6 +131,9 @@ class Store:
                 id TEXT, revision INTEGER, name TEXT, source TEXT, spec TEXT, result TEXT,
                 created TEXT, review TEXT DEFAULT '', messages TEXT DEFAULT '[]', thread TEXT,
                 PRIMARY KEY(id,revision))""")
+            # One optional record per project. Absence means active, including older databases.
+            db.execute("""CREATE TABLE IF NOT EXISTS project_flags (
+                id TEXT PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0, deleted_at TEXT)""")
 
     @contextmanager
     def connect(self):
@@ -113,23 +146,73 @@ class Store:
             db.close()
 
     @staticmethod
-    def _current(db, key, rev=LATEST):
+    def _current(db, key, rev=LATEST, *, allow_deleted=False):
         if not isinstance(key, str) or not re.fullmatch('[0-9a-f]{32}', key):
             raise ValueError('任务编号无效')
-        row = db.execute('SELECT * FROM designs WHERE id=? ORDER BY revision DESC LIMIT 1',
-                         (_text(key, 40, True),)).fetchone()
+        row = db.execute(f"""SELECT d.*, {_LIFECYCLE} lifecycle FROM designs d
+                             LEFT JOIN project_flags f ON f.id=d.id
+                             WHERE d.id=? ORDER BY revision DESC LIMIT 1""",(key,)).fetchone()
         if not row:
             raise ValueError('未找到任务')
         if rev is not LATEST and (type(rev) is not int or row['revision'] != rev):
             raise Conflict('该任务已有更新，请刷新后重试。')
+        # Explicit revision checks authorize writes. Reads still resolve old references.
+        if rev is not LATEST and row['lifecycle']=='deleted' and not allow_deleted:
+            raise Conflict('该研究已移入回收站，请先恢复。')
         return row
 
-    def list(self):
+    def list(self, *, trash=False):
         with self.connect() as db:
-            return [dict(row) for row in db.execute("""SELECT id, name, revision, created,
+            return [dict(row) for row in db.execute(f"""SELECT d.id, name, revision, created,
+                {_LIFECYCLE} lifecycle, f.deleted_at,
                 json_extract(spec,'$.kind') kind, json_extract(result,'$.status') status
-                FROM designs d WHERE revision=(SELECT MAX(revision) FROM designs
-                WHERE id=d.id) ORDER BY rowid DESC""")]
+                FROM designs d LEFT JOIN project_flags f ON f.id=d.id
+                WHERE (f.deleted_at IS NOT NULL)=? AND revision=(SELECT MAX(revision) FROM designs
+                WHERE id=d.id) ORDER BY f.deleted_at DESC,d.rowid DESC""",(trash,))]
+
+    def _check_idle(self, db, key):
+        # Lab and Research create their own tables when installed on this store.
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'experiments' in tables and db.execute(
+                "SELECT 1 FROM experiments WHERE project=? AND state='running' LIMIT 1",(key,)).fetchone():
+            raise Conflict('该研究还有实验正在运行，请在实验结束后再删除。')
+        if 'studies' in tables and db.execute(
+                "SELECT 1 FROM studies WHERE project=? AND json_extract(state,'$.status')='running' LIMIT 1",
+                (key,)).fetchone():
+            raise Conflict('该研究正在等待实验结果，请先在研究计划中检查进度。')
+
+    def lifecycle(self, key, revision, action, expected):
+        """Change organizational flags without modifying any design, result or evidence."""
+        if not isinstance(action,str) or action not in _TRANSITIONS:
+            raise ValueError('未知的项目管理操作。')
+        with _CHAT_GUARD:
+            result = self._set_lifecycle(key, revision, action, expected)
+            if action == 'delete':
+                # Cancel only after commit, including when another tab initiated deletion.
+                chat = _ACTIVE_CHATS.pop((self.path.resolve(), key), None)
+                if chat is not None:
+                    chat.cancel.set()
+                    CONSULTING.release()
+            return result
+
+    def _set_lifecycle(self, key, revision, action, expected):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = self._current(db,key,revision,allow_deleted=True)
+            if expected != row['lifecycle']:
+                raise Conflict('研究状态已更新，请刷新后重试。')
+            if expected not in _TRANSITIONS[action]:
+                raise ValueError('当前研究状态不支持此操作。')
+            if action=='delete':
+                self._check_idle(db,key)
+            db.execute('INSERT OR IGNORE INTO project_flags(id) VALUES(?)',(key,))
+            if action in ('complete','reopen'):
+                db.execute('UPDATE project_flags SET completed=? WHERE id=?',(action=='complete',key))
+            else:
+                # A restore clears only the deletion time, preserving the former completed flag.
+                stamp = datetime.now().isoformat() if action=='delete' else None
+                db.execute('UPDATE project_flags SET deleted_at=? WHERE id=?',(stamp,key))
+            return dict(id=key,lifecycle=self._current(db,key)['lifecycle'])
 
     def get(self, key, revision=None):
         with self.connect() as db:
@@ -143,6 +226,10 @@ class Store:
             for field in ['spec', 'result', 'messages']:
                 public[field] = json.loads(public[field])
             public['latest'] = latest['revision']
+            public['lifecycle'] = latest['lifecycle']
+            if public['revision'] == public['latest'] and public['spec'].get('kind') == 'research':
+                from agent_core.decisions import current_result
+                public['result'] = current_result(db, public['spec'], row['source'], public['result'])
             public['history'] = [dict(r) for r in db.execute("""SELECT revision, name, created,
                 review, source, json_extract(result,'$.summary') summary FROM designs
                 WHERE id=? AND revision<? ORDER BY revision DESC""", (key, latest['revision']))]
@@ -201,24 +288,91 @@ class Store:
                        (_text(note, 1000, True), key, revision))
         return self.get(key, revision)
 
-    def consult(self, key, revision, question):
-        if not CONSULTING.acquire(blocking=False):
-            raise Conflict('当前咨询仍在进行，请稍后重试。')
-        try:
-            question = _text(question, 8000, True)
+    def ask_status(self, key, revision):
+        slot = (self.path.resolve(), key)
+        with _CHAT_GUARD:
+            chat = _ACTIVE_CHATS.get(slot)
+            if chat is None or chat.revision != revision:
+                return dict(phase='idle')
+            return chat.status.copy()
+
+    def consult(self, key, revision, question, *, lab=None, compute=False, request_id=None):
+        if type(compute) is not bool or (lab is not None and lab.store is not self):
+            raise ValueError('请确认当前项目的本机计算授权。')
+        if request_id is not None and (not compute or not isinstance(request_id,str)
+                                       or not re.fullmatch('[a-f0-9]{32}',request_id)):
+            raise ValueError('本机计算请求编号无效。')
+        question = _text(question, 8000, True)
+        chat = _ActiveChat(revision)
+        slot = (self.path.resolve(), key)
+        with _CHAT_GUARD:
             with self.connect() as db:
                 row = self._current(db, key, revision)
-            context = {k: json.loads(row[k]) for k in ['spec','result']}
+                if request_id:
+                    previous=next((m for m in json.loads(row['messages']) if m.get('request_id')==request_id),None)
+                    if previous:
+                        if previous['question']!=question:
+                            raise ValueError('同一计算请求不能更改问题。')
+                        return self.get(key,revision)
+                context = {k: json.loads(row[k]) for k in ['spec','result']}
+                if context['spec'].get('kind') == 'research':
+                    from agent_core.decisions import current_result
+                    context['result'] = current_result(db, context['spec'], row['source'], context['result'])
             context['source'] = row['source']
-            answer = codex_bridge.ask(question, context, row['thread'])
-            messages = json.loads(row['messages'])
-            messages.append(dict(question=question, answer=answer['text']))
-            with self.connect() as db:
-                db.execute('UPDATE designs SET messages=?,thread=? WHERE id=? AND revision=?',
-                           (dump(messages), answer['thread_id'], key, revision))
-            return self.get(key, revision)
+            capability=context['result'].get('compute')
+            if compute and (not capability or lab is None):
+                raise ValueError('本次咨询没有可用的本机求解器。')
+            if not CONSULTING.acquire(blocking=False):
+                raise Conflict('当前咨询仍在进行，请稍后重试。')
+            _ACTIVE_CHATS[slot] = chat
+        try:
+            try:
+                if lab is not None and capability:
+                    from agent_core.computation import consult
+                    def launch(request):
+                        # Serialize with lifecycle changes through experiment registration only.
+                        with _CHAT_GUARD:
+                            if chat.cancel.is_set():
+                                raise codex_bridge.ConsultationCancelled()
+                            if request_id:
+                                # A disconnected browser may retry before final chat write-back.
+                                # Derive the run key on the server and never reuse a different project's record.
+                                token=uuid.uuid5(uuid.NAMESPACE_URL,f'pm-agent/{key}/{revision}/{request_id}').hex
+                                with self.connect() as db:
+                                    known=db.execute("SELECT 1 FROM experiments WHERE run=? AND project=? AND revision=?",
+                                                     (token,key,revision)).fetchone()
+                                if known:
+                                    return lab.read(token)
+                                return lab.start(request,chat_run=token)
+                            return lab.start(request)
+                    answer=consult(lab,key,revision,question,context,row['thread'],chat,compute,launch)
+                else:
+                    answer = codex_bridge.ask(question, context, row['thread'],
+                                              cancel=chat.cancel, on_status=chat.on_status)
+            except RuntimeError:
+                if chat.cancel.is_set():
+                    return dict(cancelled=True)
+                raise
+            with _CHAT_GUARD:
+                # A restore can happen before a late answer arrives. The event is per request.
+                if chat.cancel.is_set():
+                    return dict(cancelled=True)
+                messages = json.loads(row['messages'])
+                message=dict(question=question, answer=answer['text'])
+                if request_id:
+                    message['request_id']=request_id
+                if 'run' in answer:
+                    message['run']=answer['run']
+                messages.append(message)
+                with self.connect() as db:
+                    db.execute('UPDATE designs SET messages=?,thread=? WHERE id=? AND revision=?',
+                               (dump(messages), answer['thread_id'], key, revision))
+                return self.get(key, revision)
         finally:
-            CONSULTING.release()
+            with _CHAT_GUARD:
+                if _ACTIVE_CHATS.get(slot) is chat:
+                    del _ACTIVE_CHATS[slot]
+                    CONSULTING.release()
 
 
 def _summary(tool):

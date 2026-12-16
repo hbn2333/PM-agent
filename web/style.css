@@ -45,7 +45,7 @@ main .bar{font-size:13px;padding:0 17px;gap:11px}main .bar .sep{color:var(--rule
 .demo{font-size:11.5px;background:var(--wash);color:var(--muted);border-radius:5px;padding:2px 7px;display:flex;align-items:center;gap:5px}.demo svg{width:14px}
 .conversation,.dock{max-width:836px;margin:0 auto;width:100%;padding-inline:clamp(24px,3.3vw,62px)}
 .conversation{padding-top:26px;padding-bottom:17px}
-.ask{max-width:88%;width:fit-content;margin:0 0 22px auto;background:var(--wash);border-radius:14px 14px 4px 14px;padding:11px 16px;line-height:1.75}
+.ask{max-width:88%;width:fit-content;margin:0 0 22px auto;background:var(--wash);border-radius:14px 14px 4px 14px;padding:11px 16px;line-height:1.75;white-space:pre-wrap}
 .by{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:620;margin-bottom:9px}.by svg{width:21px;height:21px}.by small{font-weight:400;color:var(--faint);font-size:11.5px}
 .copy{margin-top:6px;color:var(--text);line-height:1.8}
 .frame{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:17px 0 15px;background:var(--bg)}
@@ -135,6 +135,15 @@ button:disabled{opacity:.6;cursor:progress}
 .checkrow{border-radius:6px;padding:15px;background:var(--wash);margin:14px 0}
 .checkrow .panelText{margin-top:7px}
 .composer .sub{font-size:11px}
+.composer .computeRow{display:flex;flex-wrap:wrap;gap:6px}
+.computeAllow{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.computeAllow input{width:14px;height:14px;margin:0;accent-color:var(--accent)}
+.computeRow .chip{display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.computeRow .chip svg{height:14px;width:14px}
+.chatItem .computeStatus{flex-wrap:wrap}
+.chatItem .by button{font-size:12px;color:var(--blue)}
+@media(max-width:1260px){.composer .computeRow .sub{order:9;flex-basis:100%;line-height:1.3}}
+@media(max-width:480px){.composer .computeRow .chip{padding-inline:5px}.computeRow .chip svg{display:none}.computeRow .spacer{display:none}.composer .computeRow .send{margin-left:auto}.computeRow .chip,.computeAllow{font-size:11px}}
 .chatItem p{line-height:1.85}
 .kv{flex-wrap:wrap}
 .part .evidence,.step p,.panelText{overflow-wrap:anywhere}
@@ -182,16 +191,55 @@ button:active:not(:disabled){box-shadow:inset 0 0 0 1px var(--rule)}
 #left .lab-nav button:hover{background:var(--hover)}
 #left .lab-nav button{color:var(--text)}
 kbd{margin-left:auto;font:11px var(--mono);border:1px solid var(--line);color:var(--muted);padding:2px 5px;border-radius:4px}
-#left .projects .sectionLabel{margin-top:10px;padding:6px 10px 8px}
-.sectionLabel small{font:11px var(--mono);color:var(--faint)}
-#left .projects .thread{display:flex;gap:9px;position:relative;margin:1px 0;padding:7px 10px;color:var(--text);font-weight:400}
+.projectGroups{display:flex;gap:16px;padding:6px 20px 8px;flex-shrink:0}
+.projectGroups button{gap:6px;font-size:12px;padding:5px 2px;border-radius:0;border-bottom:2px solid transparent;color:var(--muted)}
+.projectGroups button:hover{background:none;color:var(--ink)}
+.projectGroups button[aria-pressed=true]{border-color:var(--accent);color:var(--ink);font-weight:600}
+.projectGroups small{font:11px var(--mono);color:var(--faint)}
+.projects>.sub{padding:8px 10px}
+.projectRow{position:relative}
+#left .projects .thread{display:flex;width:100%;gap:9px;position:relative;margin:1px 0;padding:7px 10px;color:var(--text);font-weight:400}
 #left .projects .thread:not(.active) svg{color:var(--faint)}
 #left .projects .thread.active{color:var(--ink);background:var(--hover)}
 .thread.active:before{content:'';height:14px;width:2px;position:absolute;left:0;background:var(--accent);border-radius:1px}
+.projectActions{display:inline-flex;align-items:center;gap:6px}
+.actions>.projectActions{margin-left:auto}
+.projectRow .projectActions{position:absolute;right:3px;top:50%;transform:translateY(-50%);gap:0;opacity:0;pointer-events:none}
+.projects .projectActions .ico{width:28px;height:28px;padding:0;justify-content:center;color:var(--muted)}
+.projects .projectActions svg{width:15px;height:15px}
+.projectRow .thread.active+.projectActions,.projectRow:is(:hover,:focus-within) .projectActions{opacity:1;pointer-events:auto}
+#left .projects .thread.active,#left .projects .projectRow:is(:hover,:focus-within) .thread{padding-right:61px;background:var(--hover)}
+.projects .projectActions .ico:hover{background:var(--line);color:var(--ink)}
+.projectActions .removeProject{padding:6px 8px;color:var(--muted)}
+.projectActions .removeProject:hover,.projects .projectActions [data-act^="delete/"]:hover{color:var(--danger)}
+.removeNotice p,.trashRow strong{overflow-wrap:anywhere}
+dialog:has(.removeNotice){max-width:min(430px,94vw)}
+.confirmRemove{background:#b52f2f;border-color:#b52f2f;color:white}
+dialog .confirmRemove:not(.primary):hover{background:#972222;color:white;border-color:#972222}
+.trashRow{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.trashRow>svg{color:var(--muted)}
+.trashRow small{display:block;margin-top:2px}
+.trashRow .btn{font-size:12px;padding:5px 10px}
+#app:has(#emptyProjects){--side:0px}
+#emptyProjects{display:flex;align-items:center;flex-direction:column;text-align:center;gap:9px;margin:18vh auto 0}
+#emptyProjects>svg{width:36px;height:36px;color:var(--accent);margin-bottom:10px}
+#emptyProjects p{color:var(--muted)}
+@media(hover:none),(pointer:coarse){
+ .projectRow .projectActions{opacity:1;pointer-events:auto}
+ #left .projects .projectRow .thread{padding-right:61px}
+}
+@media(max-width:550px){
+ .actions>.projectActions{margin-left:0}
+ #header .pill{font-size:10px;padding:0 5px}
+}
 .bottom{margin:8px 12px;padding-top:8px}
 .group{padding:10px 18px 16px;border-top:1px solid var(--line)}
 .group .avatar{width:26px;height:26px;border-radius:5px;background:var(--wash)}
 .group .sub{font-size:11px}
+#codexConnection .connectionText{flex:1;min-width:0}
+#codexConnection .dot.checking{background:var(--amber)}
+#codexConnection button{font-size:12px;color:var(--blue);padding:5px 7px}
+#codexConnection button:disabled{cursor:default;color:var(--faint);background:none}
 #right{background:var(--panel)}
 .bar{height:50px}
 #header{gap:7px;padding-inline:12px}

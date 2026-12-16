@@ -3,6 +3,28 @@ const assert=require('node:assert/strict')
 global.esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const entry=require('../web/entry.js')
 
+test('对流算例从问题开题，详细工况可选，估算和旧版测量值独立保留',()=>{
+  const topic={id:'convection',title:'对流',summary:'问题',scope:'范围',output:'计划',fields:[
+    {key:'goal',label:'目标',type:'select',options:{benchmark:'拟定对流算例',estimate:'估算换热系数'},default:'benchmark'},
+    {key:'regime',label:'对流类型',type:'select',options:{auto:'自动',forced:'强制'},default:'auto',
+      when:{key:'goal',value:'benchmark'},advanced:true},
+    {key:'geometry',label:'几何与尺寸',type:'text',when:{key:'goal',value:'benchmark'},advanced:true},
+    {key:'delta_k',label:'温差',type:'number',when:{key:'goal',value:'estimate'}},
+    {key:'flux_w_m2',label:'热流',type:'number',requiresSource:true,when:{key:'goal',value:'estimate'}}
+  ]}
+  const d=entry.draft(topic),form=entry.form(topic,d)
+  assert.match(form,/<details[^>]*>\s*<summary>[^<]*边界/)
+  assert.match(form,/name="delta_k"[^>]*disabled/)
+  const raw={name:'项目',question:'绕流',source:'',goal:'benchmark',regime:'forced',geometry:'圆柱',flux_w_m2:'300'}
+  assert.deepEqual(entry.payload(topic,d,raw).spec.inputs,{goal:'benchmark',regime:'forced',geometry:'圆柱'})
+  const old=inputs=>entry.draft(topic,{name:'旧版',spec:{inputs,question:'问题'},revision:1,latest:1})
+  assert.equal(old({}).inputs.goal,'benchmark')
+  const legacy=old({delta_k:6})
+  assert.equal(legacy.inputs.goal,'estimate')
+  assert.doesNotMatch(entry.form(topic,legacy),/name="delta_k"[^>]*disabled/)
+  assert.throws(()=>entry.payload(topic,legacy,{...raw,goal:'estimate'}),/来源/)
+})
+
 const flow={
   id:'flow',layer:'meso',title:'LBM 流动研究',level:'ready',
   summary:'选择方向 <x>',output:'渗透率 K',scope:'周期几何',

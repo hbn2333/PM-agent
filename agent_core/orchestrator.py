@@ -164,7 +164,8 @@ class Research:
             if not row:
                 raise ValueError('找不到研究记录。')
             s=json.loads(row['state'])
-            s['readonly']=self.store._current(db,s['project'])['revision']!=s['revision']
+            current=self.store._current(db,s['project'])
+            s['readonly']=current['revision']!=s['revision'] or current['lifecycle']=='deleted'
             kind=s.get('investigation')
             if kind=='conjugate' and s['status']=='tested':
                 bundle=s['coupled']
@@ -290,7 +291,7 @@ class Research:
                 raise ValueError('独立研究只接受本版登记的目标和方法。')
             with self.store.connect() as db:
                 d=decisions.evaluate(db,spec,row['source'])
-            previous=json.loads(row['result'])
+                previous=decisions.current_result(db,spec,row['source'],json.loads(row['result']))
             comparable=d if 'plan' in previous else {k:v for k,v in d.items() if k!='plan'}
             if digest(comparable)!=digest(previous):
                 raise ValueError('研究方法或物理判据已变化，请保存新版本以确认更新。')

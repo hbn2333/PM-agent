@@ -42,11 +42,16 @@ SCRIPTS.update({key:ROOT/'scripts'/name for key,name in {
     'robin-slab':'verify_robin.py'
 }.items()})
 DEPENDENCIES = {
+    'rbc-mpi': ('rbc_mpi.cpp','lbm_mpi.hpp','local_compute.py'),
+    'poiseuille-mpi': ('poiseuille_mpi.cpp','lbm_mpi.hpp','rbc.py','local_compute.py'),
+    'kelvin-mpi': ('kelvin_mpi.cpp','kelvin.py','pore_flow.cpp','lbm_mpi.hpp','rbc.py','local_compute.py'),
+    **{k+'-mpi': ('scalar_mpi.cpp','lbm_mpi.hpp','rbc.py','local_compute.py') for k in ('heat','mass','phase')},
     'flow-pilot': ('channel_case.py','debug_flow.py','verify_flow.py'),
     'robin-slab': ('robin_slab.cpp',),
     'copper-flow': ('kelvin.py','pore_engine.py','pore_flow.cpp'),
     'copper-pcm': ('design.py',),
     'pcm-transient': ('PmPcm.java',),
+    'comsol-macro': ('PmMacro.java','verify_comsol.py','pcm_transient.py','local_compute.py'),
     'copper-hotspot': ('kelvin.py','kelvin_heat.py','thermal_plate.py'),
     'copper-cht': ('PmConjugate.java','pcm_transient.py','verify_comsol.py','cht_reference.py','thermal_plate.py'),
     'copper-ltne': ('ltne_solver.py','cht_reference.py'),
@@ -105,6 +110,8 @@ def catalog():
                            inputs=[], outputs=[], origin='builtin')
     register('copper-pcm','component','screen','泡沫铜相变储热板初筛',
              '沿用储热站容量和端口功率，比较均匀板与分层板，反推可选的层厚比例。',ROOT/'copper.py')
+    register('comsol-macro','component','pilot','COMSOL · 宏观仿真',
+             '本机二维稳态有限元，支持平板导热、平行板流动和通道受热，保存求解后的 MPH 模型与场数据。',ROOT/'scripts'/'comsol_macro.py')
     register('pcm-transient','component','transient','COMSOL · 泡沫铜储热板瞬态充热',
              '从研究计划读取已复核板型与首个充热时段。比较两档网格并核对输入与蓄热量。',ROOT/'scripts'/'pcm_transient.py')
     register('copper-hotspot','component','transient','泡沫铜冷板热点对照',
@@ -117,6 +124,17 @@ def catalog():
         register(key, layer, 'design', title, description, ROOT/('carbon.py' if key=='carbon' else 'design.py'))
     register('copper-flow','meso','pilot','泡沫铜孔尺度流动对照',
              '预览周期骨架，先检查贯通，再用正向、反向和双倍驱动核对网格与流动。',ROOT/'scripts'/'pore_study.py')
+    register('rbc-mpi','meso','pilot','平板通道对流 · 本机 MPI',
+             '水平周期平板通道，按本机可用核心和网格分配进程。',ROOT/'scripts'/'rbc.py')
+    register('poiseuille-mpi','meso','pilot','泊肃叶流 · 本机 MPI',
+             '对比平行板通道速度剖面与解析解，记录流量、质量漂移和残差。',ROOT/'scripts'/'poiseuille.py')
+    register('kelvin-mpi','meso','pilot','周期 Kelvin 骨架 · 本机 MPI',
+             '沿选定轴向施加单组体力，计算三维理想骨架渗透率及截面流量收支。',ROOT/'scripts'/'kelvin_mpi.py')
+    for key,label,detail in [('heat','瞬态导热','温度场与两板热流收支'),
+                             ('mass','组分扩散','浓度场与扩散通量收支'),
+                             ('phase','焓法相变','温度场、液相率与焓收支')]:
+        register(key+'-mpi','meso','pilot',label+' · 本机 MPI',
+                 '水平周期，下板 1、上板 0。计算'+detail+'。',ROOT/'scripts'/'scalar.py')
     register('monitor', 'meso', 'monitor', 'LBM 收敛诊断', '检查残差、守恒、物理界限与目标量变化。',ROOT/'diagnostics.py')
     register('flow-pilot','meso','pilot','流动半自主排查',
              '根据首步质量、末窗速度和空间误差，逐组选择对照。达到目标即停。',ROOT/'scripts'/'flow_pilot.py')

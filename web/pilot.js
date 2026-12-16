@@ -61,6 +61,6 @@ const pilotUI=(function(){
       <span>首步损失 ${Math.abs(c.first_loss)<1e-14?'&lt; 1e−14':esc(c.first_loss.toPrecision(5))}</span>
       ${btn('lab/curve:'+i,'查看曲线','list','link')}</div>`).join('')}</details>`
   }
-  return {form,parse,progress,monitors,stop}
+  return {form,parse,progress,monitors,stop,isStopping:run=>stopping.has(run)}
 })()
 if(typeof module!=='undefined')module.exports=pilotUI

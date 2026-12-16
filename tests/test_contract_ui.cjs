@@ -51,6 +51,21 @@ test('a matching capability is registered through the research plan, with inelig
  }finally{global.item=item}
 })
 
+test('回收站研究可以查看、导出已有研究记录，不能新开或推进',async t=>{
+ global.item={...item,lifecycle:'deleted'}
+ t.after(()=>{global.item=item})
+ global.api=async()=>({history:[{study:state.study,updated:'2026-12-15',used:0,summary:'已有记录',status:'solver'}],
+   sources:[],capabilities:[route]})
+ await research.action('open')
+ assert.match(panel,/research\/view:/)
+ assert.doesNotMatch(panel,/开启新一轮|research\/triage/)
+ research.show({...state})
+ assert.match(panel,/research\/export/)
+ assert.match(panel,/research\/open/)
+ assert.doesNotMatch(panel,/research\/launch|research\/stop/)
+ await assert.rejects(research.action('triage'),/恢复/)
+})
+
 test('generic extensions run by confirmation or reuse, without flow geometry or other solver assumptions',()=>{
  research.show({...state,hint:route.reason})
  assert.match(panel,/确认运行扩展/)
@@ -100,6 +115,9 @@ test('project offers a matched method and keeps a finished review visible after 
  await project.recent(item)
  assert.match(els.pmRecent.innerHTML,/直管 &lt;演示&gt;/)
  assert.match(els.pmRecent.innerHTML,/仍需测量/)
+ await project.recent({...item,lifecycle:'deleted'})
+ assert.match(els.pmRecent.innerHTML,/research\/view:/)
+ assert.doesNotMatch(els.pmRecent.innerHTML,/推荐扩展/)
  data.capabilities=[]
  const last={investigation:'extension',study:state.study,status:'screened',summary:'扩展估算 <情形>'}
  data.history=[last]

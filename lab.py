@@ -1,5 +1,6 @@
 """Project-scoped, immutable experiment snapshots. Checks never approve a design."""
 import json
+import re
 from datetime import datetime
 from fractions import Fraction
 import threading
@@ -8,10 +9,37 @@ import uuid
 from diagnostics import diagnose
 from evidence import Evidence, applicability
 from plugin_host import Host, SHIPPED, bindings, evaluate_design, number
-from scripts import flow_pilot, pore_study
+from scripts import flow_pilot, pore_study, rbc, poiseuille, scalar, kelvin_mpi, comsol_macro
+from agent_core import computation
 from workbench import BUSY, dump, run_solver
 
-PILOTS = {'flow-pilot':flow_pilot, 'copper-flow':pore_study}
+MPI_MODELS = {'rbc-mpi':rbc, 'poiseuille-mpi':poiseuille, 'kelvin-mpi':kelvin_mpi,
+              **{kind+'-mpi':scalar.Scalar(kind) for kind in ('heat','mass','phase')}}
+LOCAL_MODELS = {**MPI_MODELS, computation.COMSOL:comsol_macro}
+PILOTS = {'flow-pilot':flow_pilot, 'copper-flow':pore_study, **LOCAL_MODELS}
+
+
+def _compute_plan(row, plugin, values):
+    """Look up the physics and the permitted reference case from the pinned design."""
+    import topics
+    spec=json.loads(row['spec'])
+    if spec.get('kind')!='research':
+        raise ValueError('请先打开匹配的研究。')
+    cap=computation.bind(spec,topics.evaluate(spec,row['source'])).get('compute')
+    if not cap or cap['plugin']!=plugin:
+        raise ValueError('求解器与当前研究的物理场不符。')
+    if values.get('reference',False) is not cap['reference']:
+        raise ValueError('该算例的适用范围不同。请从项目打开并核对独立对照条件。')
+    args={k:v for k,v in values.items() if k not in ('max_steps','reference')}
+    if plugin=='rbc-mpi':
+        args['reference']=cap['reference']
+    if plugin==computation.COMSOL:
+        if args.get('model',cap['defaults']['model'])!=cap['defaults']['model']:
+            raise ValueError('COMSOL 模型与研究版本不符，请核对当前求解模型。')
+        args=cap['defaults']|args
+    plan=LOCAL_MODELS[plugin].plan(spec,**args)
+    plan['reference']=cap['reference']
+    return plan
 
 def _time():
     return datetime.now().isoformat(timespec='seconds')
@@ -58,11 +86,13 @@ class Lab:
         with self.store.connect() as db:
             rows = db.execute("""SELECT run,started,ended,state,
                 json_extract(plugin,'$.name') name,json_extract(plugin,'$.layer') layer,
+                json_extract(plugin,'$.id') plugin,
                 CASE WHEN json_extract(plugin,'$.mode') IN ('numeric','pilot','screen')
                        OR json_extract(plugin,'$.id') IN ('copper-hotspot','copper-cht','copper-ltne')
                      THEN json_extract(result,'$.source')
                      ELSE json_extract(inputs,'$.source') END AS source,
                 json_extract(result,'$.status') status,
+                json_extract(result,'$.verified') verified,
                 json_array_length(result,'$.warnings') warnings FROM experiments
                 WHERE project=? AND revision=? ORDER BY rowid DESC""",(project,revision))
             return [dict(r) for r in rows]
@@ -117,6 +147,28 @@ class Lab:
             records[key]=row
         return dict(speed=speed, references=refs,records=records)
 
+    def compute_plan(self, key, revision, plugin, **values):
+        with self.store.connect() as db:
+            row = self.store._current(db,key,revision)
+            return _compute_plan(row,plugin,values)
+
+    def rbc_plan(self, key, revision, height, processes):
+        return self.compute_plan(key,revision,'rbc-mpi',height=height,processes=processes)
+
+    def comsol_file(self,run,name):
+        if name not in ('result.mph','field.csv') or not re.fullmatch('[a-f0-9]{32}',run):
+            raise ValueError('无效的 COMSOL 文件请求。')
+        record=self.read(run)
+        result=record['result']
+        if (record['plugin']['id']!=computation.COMSOL or record['state']!='finished'
+                or result.get('ok') is not True or result.get('run_id')!=run):
+            raise ValueError('没有通过完整性检查的 COMSOL 结果。')
+        root=comsol_macro.OUTPUT.resolve()
+        path=root/run/name
+        if path.resolve()!=path or not path.is_file():
+            raise ValueError('本机实验文件已移动或不存在。')
+        return path
+
     def stop(self,run):
         with self._stop_lock:
             control=self._stops.get(run)
@@ -152,7 +204,7 @@ class Lab:
         finally:
             BUSY.release()
 
-    def start(self, request, *, from_study=False):
+    def start(self, request, *, from_study=False, chat_run=None):
         spec = self.host.lookup(request['plugin'])
         if not spec['enabled']:
             raise ValueError('插件未启用或文件已改变')
@@ -181,7 +233,15 @@ class Lab:
         if mode not in ('monitor','numeric','pilot','screen','transient') and args:
             raise ValueError('此插件不能接收额外参数')
         if mode=='pilot':
-            args=PILOTS[spec['id']].validate(args)
+            if spec['id']==computation.COMSOL and not comsol_macro.DEFAULTS.keys()<=args.keys():
+                raise ValueError('请在 COMSOL 设置中确认完整参数。')
+            if spec['id'] in LOCAL_MODELS and 'reference' in args:
+                if args['reference'] is not True:
+                    raise ValueError('请明确确认独立对照条件。')
+                args=LOCAL_MODELS[spec['id']].validate({k:v for k,v in args.items() if k!='reference'})
+                args['reference']=True
+            else:
+                args=PILOTS[spec['id']].validate(args)
             if spec['id']=='copper-flow' and args['size']==64 and not from_study:
                 raise ValueError('64³ 加密只允许从数值诊断计划确认。')
         if 'references' in request:
@@ -198,7 +258,7 @@ class Lab:
                 raise ValueError('只允许监测列、来源和阈值')
             if not isinstance(args.get('source',''),str) or len(args.get('source',''))>200:
                 raise ValueError('请使用 200 字以内的工况说明')
-        run = uuid.uuid4().hex
+        run = chat_run or uuid.uuid4().hex
         background = mode in ('experiment','check','numeric','pilot','transient')
         if background and not self.gate.acquire(blocking=False):
             raise ValueError('本机仍在运行其他插件，请稍后重试。')
@@ -206,6 +266,12 @@ class Lab:
             with self.store.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
                 current = self.store._current(db,key,rev)
+                if spec['id'] in LOCAL_MODELS:
+                    # Recompute from the pinned project. Never accept a client-supplied
+                    # executable, resource budget or free-form solver arguments.
+                    args['plan']=_compute_plan(current,spec['id'],args)
+                    if not args['plan']['ready']:
+                        raise ValueError(args['plan']['detail'])
                 if mode=='screen':
                     import copper
                     context = copper.evaluate(json.loads(current['spec']),args)
@@ -271,7 +337,7 @@ class Lab:
                         BUSY.release()
                 elif mode=='pilot':
                     result=self._pilot(run,spec,args)
-                    if spec['id']=='copper-flow' and result.get('status')=='stopped':
+                    if (spec['id']=='copper-flow' or spec['id'] in LOCAL_MODELS) and result.get('status')=='stopped':
                         state='interrupted'
                     elif not result['ok']:
                         state='failed'

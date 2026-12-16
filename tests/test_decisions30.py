@@ -79,6 +79,21 @@ class Decisions(unittest.TestCase):
         new = self.store.save(dict(parent,spec=dict(parent['spec'],pump=20)))
         self.assertEqual(self.core.index(new['id'],new['revision'])['feedback'],[])
 
+    def test_trash_filters_feedback_cards_without_erasing_the_saved_report(self):
+        loop=self.cooling()
+        child=self.topic('general-flow',loop,flow_l_min=6,limit_kpa=6,
+                         measured_kpa=2,measured_match='yes')
+        study=self.core.start(ref(child))
+        key=child['id']
+        self.store.lifecycle(key,1,'complete','active')
+        cards=self.core.index(loop['id'],1)['feedback']
+        self.assertEqual([row['study'] for row in cards],[study['study']])
+        self.store.lifecycle(key,1,'delete','completed')
+        self.assertEqual(self.core.index(loop['id'],1)['feedback'],[])
+        self.assertEqual(self.core.read(study['study'])['feedback'],study['feedback'])
+        self.store.lifecycle(key,1,'restore','deleted')
+        self.assertEqual(self.core.index(loop['id'],1)['feedback'],cards)
+
     def test_solver_choice_follows_evidence_gap(self):
         base = dict(flow_l_min=6,load_kw=2,inlet_c=25,max_temp_c=65,limit_kpa=6,measured_match='yes')
         for inp, gap in [(dict(measured_kpa=3),'thermal'),(dict(resistance_k_w=.019),'hydraulic')]:

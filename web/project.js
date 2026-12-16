@@ -9,6 +9,7 @@ const projectUI=(()=>{
    'foam-storage':'给定供需下，可用容量与充放热能力能否满足系统目标？',
    heat:'该结构的有效导热系数能否解释现有传热表现？',pressure:'给定流速下，介质本体压降是否满足要求？'}
  const link=(topic,label)=>btn('project/child:'+topic,label,'arrow','btn')
+ const canEdit=p=>p.lifecycle!=='deleted'&&p.latest===p.revision
  const title={feasible:'通过初筛',insufficient:'待补证据',infeasible:'未通过'}
  const foamTargets={
    'general-heat':['load_kw','inlet_c','max_temp_c','flow_l_min'],
@@ -52,7 +53,7 @@ const projectUI=(()=>{
    const s=p.spec
    const rejected=s.kind==='cooling'&&p.result.status==='infeasible'&&s.evidence==='tested'&&
      s.candidates?.length&&s.pump>s.other&&s.max_temp>s.inlet
-   if(p.latest!==p.revision||(!rejected&&p.result.status!=='insufficient'))return ''
+   if(!canEdit(p)||(!rejected&&p.result.status!=='insufficient'))return ''
    const choices=[]
    if(s.kind==='storage'){
      choices.push(link('general-storage','一般储热设计'),link('foam-storage','泡沫材料储热设计'))
@@ -99,13 +100,15 @@ const projectUI=(()=>{
    if(t==='foam-storage')return link('geometry','生成结构')+link('heat','研究导热')
    return ''
  }
- const states={estimated:'仅估算',screened:'模型初筛通过',met:'目标满足',blocked:'未满足',review:'需复核',waiting:'待补证据'}
- const actions={stop:'停止下钻',define:'明确判据',collect:'补齐证据',review:'复核条件',compare:'先查物性，再考虑孔尺度',mesh:'先查历史计算',validate:'核验实物',revise:'调整方案'}
- const evidence={measured:'整件实测',estimate:'模型估算',geometry:'代表性结构',replay:'供需回放',
+ const states={proposed:'拟定方案',estimated:'仅估算',screened:'模型初筛通过',met:'目标满足',blocked:'未满足',review:'需复核',waiting:'待补证据'}
+ const actions={benchmark:'基准验证',stop:'停止下钻',define:'明确判据',collect:'补齐证据',review:'复核条件',compare:'先查物性，再考虑孔尺度',mesh:'先查历史计算',validate:'核验实物',revise:'调整方案'}
+ const evidence={proposal:'起步假设',measured:'整件实测',estimate:'模型估算',geometry:'代表性结构',replay:'供需回放',
    partial:'部分实测',missing:'证据不足',unmatched:'工况未对齐'}
  function decision(d,topic){
    const p=d.plan
    if(!p)return ''
+   if(d.compute&&!d.compute.reference&&['benchmark','missing'].includes(d.decision))
+     return '<div class="pmDecision"><div>起步假设<span>→</span>本机验证</div></div>'
    const a=d.assessment
    const line=a&&Number.isFinite(a.threshold)?
      `<p>判据　${esc(a.quantity==='conductivity'?'方向导热率':'压降')} ${esc(a.operator)} ${esc(a.threshold)} ${esc(a.unit)}　·　${a.meets?'满足':'未满足'}</p>`:''
@@ -183,34 +186,67 @@ const projectUI=(()=>{
        <span>${esc(t.name)} · v${esc(t.revision)}</span><small>${esc(t.summary)}</small></button>`).join('')
    return buttons?`<details class="pmReturns"><summary>下游回代记录 · ${entries.length}</summary>${buttons}</details>`:''
  }
+ function conditions(d){
+   if(!d.benchmark||!d.conditions)return ''
+   const labels={fluid:'流体或偏好',geometry:'几何与尺寸',thermal_boundary:'热边界',flow_boundary:'流动边界',velocity:'表观流速',initial:'初始条件',lattice:'格子参数'}
+   const rows=Object.keys(labels).filter(key=>d.conditions[key])
+     .map(key=>`<dt>${labels[key]}</dt><dd>${esc(d.conditions[key])}</dd>`)
+   return rows.length?`<dl class="pmConditions">${rows.join('')}</dl>`:''
+ }
  function main(p){
-   const d=p.result,s=p.spec,old=p.latest!==p.revision
-   const next=old?'':methods(d),related=old?'':connections(p)
+   const d=p.result,s=p.spec,editable=canEdit(p)
+   const comsol=editable&&typeof comsolUI!=='undefined'&&comsolUI.binding(p)
+   const local=comsol||editable&&typeof rbcUI!=='undefined'&&rbcUI.binding(p)
+   const comparison=local&&typeof comsolUI!=='undefined'&&({'poiseuille-mpi':'flow','heat-mpi':'heat','rbc-mpi':'channel'})[local.plugin]
+   const next=editable?methods(d):'',related=editable?connections(p):''
    const summary=d.plan?.reason||d.summary, hint=d.plan?.next||d.next
    return `<section class="pmStudy">
-    <div class="by">${esc(d.title)}<span id="pmStatus" class="pill ${d.plan?.verified?'':'warn'}">${esc(states[d.plan?.state]||title[d.status]||'研究草案')}</span></div>
+    <div class="by">${esc(d.title)}<span id="pmStatus" class="pill ${d.benchmark||local&&!local.reference?'neutral':d.plan?.verified?'':'warn'}">${esc(local&&!local.reference&&['benchmark','missing'].includes(d.decision)?'可试算':states[d.plan?.state]||title[d.status]||'研究草案')}</span></div>
     <h1>${esc(s.question)}</h1>
+    ${local?`<div class="pmProjectActions">${btn('lab/check:'+local.plugin,local.reference?'本机计算 · 独立对照':'本机计算','terminal','btn primary')}
+      ${btn('lab/history','实验记录','flask')}
+      ${comparison?btn('lab/comsol-example:'+comparison,'新建 COMSOL 对照','plus'):''}
+      <small>${comsol?'COMSOL · ':''}${esc(local.model||rbcUI.names[local.plugin])} · 自定义网格 · ${comsol?'自动分配核心':'MPI 自动分配进程'}</small></div>
+      ${local.reference?`<p class="msg">${esc(local.scope||'此算例仅用于独立对照。')}</p>`:''}<div id="pmMpiRecent"></div>`:''}
     ${s.origin?`<div class="pmOrigin">${btn('project/origin','查看上游研究 · v'+esc(s.origin.revision),'back','link')}</div>`:''}
     <div id="pmInitial"><section class="pmAnswer">${decision(d,s.topic)}<b>${esc(summary)}</b><p>${esc(hint)}</p></section>
     ${feedback(d.replay,d.replay?.summary===summary&&d.replay?.next===hint)}</div>
     <div id="pmRecent"></div>
     ${d.requirements.length?`<div class="pmFacts">${d.requirements.map(f=>`<div><small>${esc(f.name)}</small><strong>${esc(f.value)}</strong></div>`).join('')}</div>`:''}
-    <p class="pmScope">${esc(d.strategy)}</p>
+    ${conditions(d)}<p class="pmScope">${esc(d.strategy)}</p>
     ${next?`<section class="pmMethods"><h3>可用方法</h3>${next}</section>`:''}
     ${related?`<div class="pmFollow"><small>${s.topic==='general-heat'?'沿用前请核对参考温度是否为入口温度、测点是否为热点。':'沿用条件继续研究'}</small><div class="row">${related}</div></div>`:''}
-    <div class="pmProjectActions">${btn('research/open','研究计划与记录','list','btn primary')}
-    ${!old&&s.topic==='flow'?btn('lab/check:monitor','流动数值审查','flask'):''}
-    ${!old&&['flow','pressure','foam-flow'].includes(s.topic)&&!d.methods.some(m=>m.id==='materials')?btn('materials/open','渗透率资料','group'):''}</div>
+    <div class="pmProjectActions">${btn('research/open','研究计划与记录','list',local?'btn':'btn primary')}
+    ${editable&&s.topic==='flow'?btn('lab/check:monitor','流动数值审查','flask'):''}
+    ${editable&&['flow','pressure','foam-flow'].includes(s.topic)&&!d.methods.some(m=>m.id==='materials')?btn('materials/open','渗透率资料','group'):''}</div>
    </section>`
  }
+ let runTicket=0
+ async function localRun(p){
+   const holder=$('pmMpiRecent'),cap=p?.result?.compute
+   if(!holder||!cap)return
+   const ticket=++runTicket
+   const rows=await api(`runs?id=${p.id}&revision=${p.revision}`)
+   const r=rows.find(r=>r.plugin===cap.plugin)
+   if(!r||ticket!==runTicket||$('pmMpiRecent')!==holder||!/^[0-9a-f]{32}$/.test(r.run))return
+   const finished=r.plugin==='comsol-macro'?comsolUI.finishedLabel(r.verified):'试算完成'
+   const state={running:'正在计算',finished,interrupted:'已中止',failed:'计算失败'}[r.state]
+   holder.innerHTML=`<div class="pmLast"><div class="between"><b>最近计算 · ${esc(state||'待核对')}</b>
+    ${btn('lab/record:'+r.run,r.state==='running'?'查看进度或停止':'查看结果','flask','link')}</div>
+    <small>${esc(r.source||cap.model)}　${esc(r.started.replace('T',' '))}</small></div>`
+   if(r.state==='running')setTimeout(()=>{
+     if(ticket===runTicket&&$('pmMpiRecent')===holder)localRun(p).catch(e=>notice(e.message))
+   },2000)
+ }
  async function recent(p){
+   localRun(p).catch(e=>notice(e.message))
    const box=$('pmRecent'),back=$('pmBack')
    if(!box&&!back)return
    const {history,feedback:reports,capabilities:entries}=await api(`studies?id=${p.id}&revision=${p.revision}`)
    if(back&&$('pmBack')===back)back.innerHTML=returns(reports)
    if(!box||$('pmRecent')!==box)return
    const last=history[0]
-   const pick=p.latest===p.revision&&selected(entries)
+   const pick=canEdit(p)&&selected(entries)
    const suggestion=pick&&last?.investigation!=='extension'?`<div class="pmLast"><div class="between"><b>${pick.reuse?'可复核已有实验':'推荐扩展'} · ${esc(pick.label)}</b>
        ${btn('research/open','查看研究计划','arrow','link')}</div><p>${esc(pick.reason)}</p></div>`:''
    if(!last){box.innerHTML=suggestion;return}
@@ -232,10 +268,10 @@ const projectUI=(()=>{
      <p>${esc(last.summary)}</p></div>${suggestion}`
  }
  function facts(p){
-   const d=p.result
-   return `<div class="part"><div class="between"><h3>研究条件</h3>${btn('edit','编辑','edit','link')}</div>
-    ${d.requirements.map(v=>kv(v.name,v.value)).join('')||'<p class="sub">可在编辑条件中补充研究参数。</p>'}</div>
-    <div class="part"><h3>来源与适用条件</h3><p class="evidence">${esc(p.source||'未登记数据来源')}</p></div>
+   const d=p.result,deleted=p.lifecycle==='deleted'
+   return `<div class="part"><div class="between"><h3>研究条件</h3>${deleted?'':btn('edit','编辑','edit','link')}</div>
+    ${d.requirements.map(v=>kv(v.name,v.value)).join('')||`<p class="sub">${deleted?'未填写研究参数。':'可在编辑条件中补充研究参数。'}</p>`}</div>
+    <div class="part"><h3>来源与适用条件</h3><p class="evidence">${esc(p.source||(d.benchmark?'未指定的参数为建议值，需通过计算验证。':'未登记数据来源'))}</p></div>
     <div class="part"><h3>判断过程</h3><div class="steps">${d.steps.map(v=>`<div class="step ${v.state==='ok'?'ok':'wait'}">
       <span class="status">${ic(v.state==='ok'?'tick':'info')}</span><b>${esc(v.name)}</b><p>${esc(v.detail)}</p></div>`).join('')}</div></div>`
  }
@@ -248,7 +284,7 @@ const projectUI=(()=>{
    const inputs=s.route?.inputs
    return `<section class="pmStudy"><h3>${esc(s.goal)}</h3>
    ${inputs?`<p>${esc(inputs.pitch_mm)} mm 周期 · 杆径比 ${esc(inputs.ratio)} · ${esc(inputs.axis.toUpperCase())} 向 · ${s.refinement?'64³ 加密':'24³ / 32³ / 48³ 网格'}</p>`:''}
-   ${k}${s.route?'':decision(p,s.spec?.topic)}<p>${esc(p.strategy)}</p>${feedback(s.feedback)}
+   ${k}${s.route?'':decision(p,s.spec?.topic)}${conditions(p)}<p>${esc(p.strategy)}</p>${feedback(s.feedback)}
    ${s.readonly||s.route?'':methods(p)}
    </section>`
  }
@@ -275,6 +311,7 @@ const projectUI=(()=>{
  }
  async function action(key){
    const [op,topic]=key.split(':')
+   if((op==='child'||op==='geometry')&&(!item||!canEdit(item)))throw Error('请先打开可编辑的研究。')
    if(op==='child')return entry.open(topic,false,inherit(item,topic))
    if(op==='geometry')return geometry()
    if(op==='reference'&&/^[a-f0-9]{32}-[0-9]+$/.test(topic)){
@@ -288,12 +325,12 @@ const projectUI=(()=>{
      research.show(state)
      return
    }
-   if(op==='origin'){
+   if(op==='origin'&&item){
      const ref=item.spec.origin
      if($('modal').open)$('modal').close()
      return openItem(ref.id,ref.revision)
    }
  }
- return {inherit,methods,main,downstream,facts,action,study,recent,feedback,returns,capabilities}
+ return {inherit,methods,main,downstream,facts,action,study,recent,localRun,feedback,returns,capabilities}
 })()
 if(typeof module!=='undefined')module.exports=projectUI

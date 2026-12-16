@@ -1,0 +1,27 @@
+.markdown{line-height:1.8;color:var(--text);overflow-wrap:anywhere}
+.markdown :is(h1,h2,h3,h4,h5,h6,strong){color:var(--ink)}
+.markdown :is(h1,h2,h3,h4,h5,h6){margin:1.2em 0 .5em;font-size:1.06em;line-height:1.5}
+.markdown h1{font-size:1.3em}
+.markdown h2{font-size:1.17em}
+.markdown p{white-space:normal}
+.markdown :is(p,ol,ul,blockquote,pre,.mdTable){margin:.75em 0}
+.markdown :is(ul,ol){padding-inline-start:1.55em}
+.markdown li+li{margin-top:.2em}
+.markdown li :is(ul,ol){margin:.2em 0}
+.markdown blockquote{border-left:2px solid var(--accent);padding-left:1em;color:var(--muted)}
+.markdown hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
+.markdown code{font: .92em/1.6 var(--mono);background:var(--wash);border-radius:4px;padding:.12em .32em}
+.markdown pre,.mdTable{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:7px}
+.markdown pre{padding:.85em 1em}
+.markdown pre code{background:none;padding:0}
+.mdTable table{margin:0;white-space:normal}
+.mdTable :is(th,td){text-align:left;min-width:6em;overflow-wrap:break-word}
+.mdTable th{border:0;color:var(--ink);font-size:1em;font-weight:600;white-space:nowrap}
+.mdTable tr:hover td{background:var(--wash)}
+.markdown .katex{font-size:1.1em;color:var(--ink);overflow-wrap:normal}
+.markdown :not(.mdEquation)>.katex{display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle;line-height:1.4}
+.markdown .mdEquation{display:block;overflow-x:auto;margin:.55em 0;padding:.4em 0}
+.mdEquation+br{display:none}
+.mdEquation .katex{display:block;width:max-content;margin:auto;font-size:1.2em}
+.markdown>:first-child{margin-top:0}
+.markdown>:last-child{margin-bottom:0}

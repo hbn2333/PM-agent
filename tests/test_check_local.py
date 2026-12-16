@@ -38,16 +38,18 @@ class LocalCheckTests(unittest.TestCase):
         checks = self.check()
         for key in ('python', 'sqlite', 'server', 'web'):
             self.assertTrue(checks[key]['ok'] and checks[key]['required'])
-        for key in ('numpy', 'scipy', 'g++', 'codex', 'node'):
+        for key in ('numpy', 'scipy', 'g++', 'rbc-mpi', 'codex', 'node'):
             self.assertFalse(checks[key]['ok'] or checks[key]['required'])
         self.assertFalse((self.root / '.runtime').exists())
         self.assertFalse(list(self.root.rglob('*.pyc')))
 
     def test_missing_page_dependency_or_invalid_template_fails_core(self):
         (self.root / 'web/app.js').unlink()
+        (self.root / 'web/vendor/katex.min.js').unlink()
         (self.root / 'templates.json').write_text('{', encoding='utf-8')
         checks = self.check(1)
         self.assertIn('app.js', checks['web']['detail'])
+        self.assertIn('katex.min.js', checks['web']['detail'])
         self.assertFalse(checks['templates']['ok'])
         self.assertFalse((self.root / '.runtime').exists())
 

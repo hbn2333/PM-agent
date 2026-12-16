@@ -117,6 +117,8 @@ def lookup(lab,project,revision,tool,fingerprint,inputs):
             CASE WHEN json_valid(result) THEN json_extract(result,'$.status') END outcome,
             json_extract(plugin,'$.fingerprint') fp FROM experiments
             WHERE json_valid(plugin) AND json_extract(plugin,'$.id')=?
+              AND NOT EXISTS (SELECT 1 FROM project_flags
+                              WHERE id=experiments.project AND deleted_at IS NOT NULL)
               AND (project!=? OR revision<=?) ORDER BY rowid DESC""",(tool,project,revision))
         for row in rows:
             if not _identifier(row['run']) or not _valid_owner(row['project'],row['revision']):

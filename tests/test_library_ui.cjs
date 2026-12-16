@@ -41,7 +41,7 @@ function workspace(spec={kind:'research',topic:'flow'}){
    }
    el.labForm.elements=controls
  }
- const item={id:'a',name:'<研究>',revision:2,latest:2,spec}
+ const item=spec===null?null:{id:'a',name:'<研究>',revision:2,latest:2,spec}
  const lab=runInNewContext(source+'\nlab',{
    $,modal,item,clearTimeout,esc:s=>String(s).replaceAll('<','&lt;').replaceAll('>','&gt;'),
    btn:(act,name)=>`<button data-act="${act}">${name}</button>`,pill:String,
@@ -62,6 +62,45 @@ function workspace(spec={kind:'research',topic:'flow'}){
  function $(id){return el[id]}
  return Object.assign(state,{action:lab.action,openRecord:lab.openRecord,el,item,plugins})
 }
+
+test('空工作区仍可打开模板和工具，运行前提示新建研究',async()=>{
+ const ui=workspace(null)
+ await ui.action('library')
+ assert.match(ui.html,/lab\/template:foam-storage/)
+ assert.doesNotMatch(ui.html,/lab\/history/)
+ await ui.action('template:foam-storage')
+ assert.equal(ui.templates.at(-1).topic,'foam-storage')
+ await ui.action('open')
+ assert.match(ui.html,/lab\/monitor/)
+ assert.doesNotMatch(ui.html,/lab\/history/)
+ await ui.action('plugin:custom-local')
+ assert.match(ui.html,/plugin_host.py enable custom-local/)
+ for(const op of ['check:flow','monitor','plugin:pcm-transient']){
+   await ui.action(op)
+   assert.match(ui.html,/新建研究/)
+   assert.doesNotMatch(ui.html,/type="submit"|research\/open/)
+ }
+ assert.ok(ui.requests.every(r=>r.path==='plugins'))
+})
+
+test('回收站实验记录保留查阅和导出，恢复为已完成后可以重新运行',async()=>{
+ const ui=workspace()
+ const r={project:'a',revision:2,run:'abc',state:'finished',started:'2026-12-15',
+   result:{},plugin:ui.plugins.find(p=>p.id==='flow'),inputs:{}}
+ ui.item.lifecycle='deleted'
+ await ui.action('history')
+ assert.match(ui.html,/lab\/record:abc/)
+ await ui.openRecord(r,'parent')
+ for(const action of ['research/view:parent','lab/history','lab/export'])assert.ok(ui.html.includes(action))
+ assert.doesNotMatch(ui.html,/lab\/repeat:|lab\/question/)
+ await ui.action('check:flow')
+ assert.match(ui.html,/恢复/)
+ assert.doesNotMatch(ui.html,/type="submit"/)
+ ui.item.lifecycle='completed'
+ await ui.openRecord(r)
+ assert.match(ui.html,/lab\/repeat:flow/)
+ assert.match(ui.html,/lab\/question/)
+})
 
 test('算例库把基准、方法验证与可开题的学习案例分开，打开模板不运行',async()=>{
  const ui=workspace()

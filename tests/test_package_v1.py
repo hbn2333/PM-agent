@@ -11,7 +11,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = 'pm-agent-3.1/'
+PREFIX = 'pm-agent-4.1/'
 
 
 class PackageTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class PackageTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / '临时副本'
-        self.target = self.root / '.runtime/reports/pm-agent-3.1.zip'
+        self.target = self.root / '.runtime/reports/pm-agent-4.1.zip'
         for name in package_v1.FILES:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,6 +58,15 @@ class PackageTests(unittest.TestCase):
             for name in ['server.py', 'start.cmd', 'README.md', 'requirements.txt',
                          'agent_core/orchestrator.py', 'docs/install.md', 'examples/cooling.csv',
                          'scripts/PmConjugate.java', 'scripts/pore_flow.cpp', 'web/app.js',
+                         'scripts/PmMacro.java','scripts/comsol_macro.py','agent_core/computation.py',
+                         'web/comsol.js','web/comsol.css','docs/comsol-41.md','tests/test_macro41.py',
+                         'scripts/rbc.py', 'scripts/local_compute.py', 'scripts/rbc_mpi.cpp', 'web/rbc.js',
+                         'scripts/scalar.py', 'scripts/poiseuille.py', 'scripts/scalar_mpi.cpp',
+                         'scripts/poiseuille_mpi.cpp','scripts/lbm_mpi.hpp','agent_core/mesoscale.py',
+                         'scripts/kelvin_mpi.cpp','scripts/kelvin_mpi.py','tests/test_meso4.py',
+                         'tests/test_rbc.py', 'tests/test_rbc_ui.cjs', 'tests/test_local_compute.py',
+                         'web/markdown.js', 'web/markdown.css', 'web/vendor/katex.min.js',
+                         'web/vendor/markdown-it.min.js', 'web/vendor/LICENSES.txt', 'tests/test_markdown_ui.cjs',
                          'tools/check_local.py', 'tools/package_v1.py', 'tests/test_package_v1.py',
                          'topics.py', 'scripts/structures.py','web/project.js','web/entry.css','web/entry.js',
                          'web/project.css','docs/research-29.md','docs/research-30.md','tools/package_release.py',

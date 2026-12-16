@@ -4,7 +4,7 @@ from math import isclose, isfinite
 from fractions import Fraction
 
 import topics
-from . import storage_replay
+from . import storage_replay, computation
 
 _STORAGE = ('general-storage', 'foam-storage')
 _COOLING = ('general-flow', 'foam-flow', 'general-heat', 'foam-heat')
@@ -70,6 +70,9 @@ def _decision(spec, r):
     if feedback.get('skipped'):
         return dict(state='review',action='review',evidence='unmatched',gaps=['conditions'],
                     verified=False,reason=feedback['summary'],next=feedback['next'])
+    if r.get('benchmark'):
+        return dict(state='proposed',action='benchmark',evidence='proposal',gaps=[],
+                    verified=False,reason=r['summary'],next=r['next'])
     if key in ('measured','replayed'):
         evidence = 'measured' if key=='measured' else 'replay'
     elif a.get('evidence')=='estimate' or key in ('darcy','projection','estimate'):
@@ -242,7 +245,28 @@ def evaluate(db,spec,source):
             if feedback:
                 r['replay']=feedback
     r['plan'] = _decision(spec,r)
-    return r
+    return computation.bind(spec,r)
+
+
+def current_result(db, spec, source, saved):
+    """Expose new solver capabilities without rewriting stored proposals or revisions."""
+    return computation.bind(spec,_prior_result(db,spec,source,saved))
+
+
+def _prior_result(db,spec,source,saved):
+    if (spec.get('topic')=='convection' and saved.get('decision')=='benchmark'
+            and saved.get('benchmark',{}).get('case') in ('natural','rayleigh-benard')
+            and 'local_solver' not in saved['benchmark']):
+        proposal = topics.evaluate(spec,source)
+        if proposal.get('benchmark',{}).get('local_solver'):
+            return evaluate(db,spec,source)
+    if (spec.get('topic')!='convection' or spec['inputs'].keys()-{'fluid','velocity_m_s'}
+            or saved.get('decision')!='benchmark' or 'benchmark' in saved):
+        return saved
+    original = topics.evaluate(spec, source, legacy_convection=True)
+    if 'plan' in saved:
+        original['plan'] = _decision(spec, original)
+    return evaluate(db,spec,source) if saved == original else saved
 
 
 def flow_feedback(store,study,check):
@@ -303,7 +327,9 @@ def feedback_index(db,key,revision):
     rows = db.execute("""SELECT s.study, s.project, s.revision, s.updated, d.name,
                          json_extract(s.state,'$.feedback') AS feedback
                          FROM studies s JOIN designs d ON d.id=s.project AND d.revision=s.revision
-                         WHERE EXISTS (SELECT 1 FROM json_each(s.state,'$.feedback.links') p
+                         WHERE NOT EXISTS (SELECT 1 FROM project_flags
+                                           WHERE id=s.project AND deleted_at IS NOT NULL)
+                           AND EXISTS (SELECT 1 FROM json_each(s.state,'$.feedback.links') p
                              WHERE json_extract(p.value,'$.id')=? AND json_extract(p.value,'$.revision')=?)
                          ORDER BY s.updated DESC, s.rowid DESC LIMIT 16""",(key,revision))
     entries=[]

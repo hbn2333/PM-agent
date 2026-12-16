@@ -3,6 +3,19 @@ const assert=require('node:assert/strict')
 global.esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 global.btn=(id,name)=>`<button data-act="${id}">${name}</button>`
 const project=require('../web/project.js')
+test('对流研究和计划展示起步方案，按文本显示自定义边界',()=>{
+ const result={title:'LBM 对流研究',methods:[],requirements:[{name:'雷诺数 Re',value:'120'}],strategy:'验证',
+   plan:{state:'proposed',evidence:'proposal',action:'benchmark',reason:'建议',next:'对照'},
+   benchmark:{case:'forced'},conditions:{geometry:'圆管 <img>',thermal_boundary:'壁面恒热流'}}
+ const spec={kind:'research',topic:'convection',question:'管内流动'}
+ const view=project.main({spec,result,latest:1,revision:1})
+ assert.match(view,/拟定方案/)
+ for(const html of [view,project.study({spec,topic_plan:result,goal:spec.question})]){
+   assert.match(html,/圆管 &lt;img&gt;/)
+   assert.match(html,/壁面恒热流/)
+   assert.doesNotMatch(html,/证据不足|待补证据|明确判据|<img>|check:convection|undefined/)
+ }
+})
 const item={name:'试验项目',id:'a'.repeat(32),revision:1,latest:1,spec:{kind:'research',topic:'flow',inputs:{pitch_mm:2,axis:'z',ratio:.08},question:'<img>'},result:{methods:[{id:'monitor',label:'数值审查',reason:'可疑<script>'},{id:'copper-flow',label:'计算',reason:'K'}],requirements:[],steps:[],next:'继续',strategy:'abc',summary:'待计算',title:'流动'}}
 test('solver via registered plan, methods escape metadata and do not run on open',()=>{
  const html=project.methods(item.result)
@@ -29,6 +42,16 @@ const cooling={...item,spec:{kind:'cooling',load:2,inlet:20,max_temp:65,flow:5,p
  candidates:[{resistance:.01,drop:2}]},result:{status:'insufficient',requirements:[],next:'查整件'}}
 const storage={...item,spec:{kind:'storage'},result:{status:'insufficient',requirements:[],
  storage_targets:{capacity_kwh:17.2,charge_kw:10,discharge_kw:5,missing_kwh:0}}}
+test('回收站研究保留查阅入口，隐藏编辑和衍生研究，已完成研究仍可操作',()=>{
+ const deleted={...item,lifecycle:'deleted'}
+ assert.match(project.main(deleted),/research\/open/)
+ assert.doesNotMatch(project.main(deleted),/lab\/check|project\/child|materials\/open/)
+ assert.doesNotMatch(project.facts(deleted),/编辑/)
+ assert.equal(project.downstream({...cooling,lifecycle:'deleted'}),'')
+ const done={...item,lifecycle:'completed'}
+ assert.match(project.main(done),/lab\/check/)
+ assert.match(project.facts(done),/编辑/)
+})
 test('cooling separates the thermal and flow requirements, keeping the combined foam option',()=>{
  const heat={load_kw:2,inlet_c:20,max_temp_c:65,flow_l_min:5}
  const flow={flow_l_min:5,limit_kpa:6.2}

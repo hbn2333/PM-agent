@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id), paths={
+  trash:'M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
   sun:'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5m11-11L19 5M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0',
   moon:'M20 15a9 9 0 1 1-11-11 8 8 0 0 0 11 11Z',
   search:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15.5 15.5 21 21',
@@ -26,11 +27,19 @@ const modes={
  cooling:{missing:'仅核对首块或从回路要求出发',tested:'候选均有同工况数据',layers:'首块已测，余下仅有各层参数'},
  carbon:{bare:'仅裸泡沫数据',filled:'填充态主轴热导率',micro:'确认对韧带物性敏感，且无法直接补测'}
 }
-let items=[],item=null,agent={detail:'检查中'},busy='',category='导热',toastTimer
+let items=[],item=null,agent={detail:'连接中'},category='导热',toastTimer
+let probe=null,probeTimer
+let projectGroup='active',trashItems=[],deleteTarget=null,changingProject=false
+// The server accepts one consultation at a time. Drafts belong to a single revision.
+let pendingAsk=null
+const askDrafts=new Map(),failedAsks=[]
+const chatKey=()=>item&&item.id+':'+item.revision
 const api=async(path,body)=>{
  const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+ if(r.status===404&&['lifecycle','trash'].includes(path))
+  throw Error('浏览器连到的旧版服务缺少项目管理接口。请双击 start.cmd 更新服务。仅关闭浏览器标签页不会停止后台服务。')
  const data=await r.json()
- if(!r.ok) throw Error(data.error||'本机服务未响应')
+ if(!r.ok)throw Object.assign(Error(data.error||'本机服务未响应'),{connection:r.status===502&&data.connection===true})
  return data
 }
 const options=(vs,v)=>Object.entries(vs).map(([k,name])=>`<option value="${k}" ${k===v?'selected':''}>${esc(name)}</option>`).join('')
@@ -49,6 +58,7 @@ function studyLink(id){
 }
 $('modal').addEventListener('close',()=>{
  if(!$('modal').open){
+  deleteTarget=null
   studyLink(null)
   if(item)projectUI.recent(item).catch(e=>notice(e.message))
  }
@@ -65,7 +75,7 @@ function themeButton(){
 }
 const projectIcon=k=>['cooling','storage'].includes(k)?k:'research'
 function searchProjects(){
- if(!item||$('modal').open)return
+ if($('modal').open)return
  dismiss()
  modal('切换研究',`<section id="finder">
    <label>${ic('search')}<input id="findQuery" placeholder="输入研究名称…" aria-label="搜索研究" autocomplete="off"></label>
@@ -74,7 +84,7 @@ function searchProjects(){
  input.oninput=()=>{
    const query=input.value.trim().toLocaleLowerCase()
    const matches=items.filter(p=>p.name.toLocaleLowerCase().includes(query))
-   $('found').innerHTML=matches.map(p=>btn('open/'+p.id,esc(p.name),projectIcon(p.kind),'findItem')).join('')||'<p class="sub">没有匹配的研究</p>'
+   $('found').innerHTML=matches.map(p=>btn('open/'+p.id,esc(p.name)+(p.lifecycle==='completed'?pill('已完成','neutral'):''),projectIcon(p.kind),'findItem')).join('')||'<p class="sub">没有匹配的研究</p>'
  }
  input.oninput()
  input.focus()
@@ -90,15 +100,123 @@ function searchProjects(){
    }
  }
 }
+function projectButtons(p,compact=false){
+ const done=p.lifecycle==='completed'
+ const action=(key,label,icon)=>compact
+   ?ico(key+'/'+p.id,label,icon)
+   :btn(key+'/'+p.id,label,icon,key==='delete'?'link removeProject':'btn')
+ return `<span class="projectActions">
+   ${done?action('reopen','重新打开','back'):action('complete','标记完成','check')}
+   ${action('delete','删除','trash')}</span>`
+}
+function projectList(){
+ const completed=items.filter(p=>p.lifecycle==='completed')
+ const active=items.filter(p=>p.lifecycle!=='completed')
+ const group=(key,name,count)=>`<button data-act="group/${key}" aria-pressed="${projectGroup===key}">${name} <small>${count}</small></button>`
+ const visible=projectGroup==='completed'?completed:active
+ const rows=visible.map(p=>{
+   const current=p.id===item?.id
+   return `<div class="projectRow"><button title="${esc(p.name)}" data-act="open/${p.id}" class="thread ${current?'active':''}" ${current?'aria-current="page"':''}>
+     ${ic(projectIcon(p.kind))}<span class="clip">${esc(p.name)}</span></button>${projectButtons(p,true)}</div>`
+ }).join('')
+ return `<div class="projectGroups" role="group" aria-label="研究状态">
+   ${group('active','进行中',active.length)}${group('completed','已完成',completed.length)}</div>
+   <div class="projects scroll">${rows||`<p class="sub">${projectGroup==='completed'?'还没有已完成的研究':'暂无进行中的研究'}</p>`}</div>`
+}
+function connectionHtml(){
+ const checking=probe&&!probe.stale
+ const busy=checking||pendingAsk
+ const detail=pendingAsk?.status||(checking?(probe.retry?`重连中 ${probe.retry}/2`:'连接中'):agent.detail)
+ const color=busy?'checking':agent.available?'':'off'
+ return `<span class="avatar">${ic('terminal')}</span><div class="connectionText">本机工作区
+   <div class="sub clip" role="status" title="${esc(detail)}"><i class="dot ${color}"></i>Codex ${esc(detail)}</div></div>
+   <button type="button" data-act="reconnect" title="重新检测 Codex 连接，不会重发问题" ${pendingAsk||probe?'disabled':''}>${agent.available?'检测':'重连'}</button>`
+}
+function showConnection(){
+ const section=$('codexConnection')
+ if(section)section.innerHTML=connectionHtml()
+}
+async function checkConnection(retry=null){
+ if(probe||pendingAsk)return
+ clearTimeout(probeTimer)
+ probe={retry}
+ showConnection()
+ let result
+ try{result=await api('codex')}catch{result={available:false,detail:'工作台未响应'}}
+ if(!probe.stale){
+   agent=result
+   if(!pendingAsk&&!result.available&&result.retryable===true&&retry!==null&&retry<2){
+     probeTimer=setTimeout(()=>checkConnection(retry+1),retry===0?1000:3000)
+   }
+ }
+ probe=null
+ showConnection()
+}
 function navigation(){
- $('left').innerHTML=`<div class="bar">${logo}PM-Agent <small class="pmVersion">3.1</small><i class="spacer"></i><span id="themeSwitch">${themeButton()}</span></div>
+ $('left').innerHTML=`<div class="bar">${logo}PM-Agent <small class="pmVersion">4.1</small><i class="spacer"></i><span id="themeSwitch">${themeButton()}</span></div>
  <div class="lab-nav">${btn('new','新建研究','plus','new')}
  ${btn('search','搜索研究<kbd aria-hidden="true">Ctrl K</kbd>','search','')}
  ${btn('lab/library','算例库','list','')}</div>
- <div class="projects scroll"><div class="row sectionLabel">最近研究<small>${items.length}</small></div>
- ${items.map(p=>`<button title="${esc(p.name)}" data-act="open/${p.id}" class="thread ${p.id===item.id?'active':''}" ${p.id===item.id?'aria-current="page"':''}>${ic(projectIcon(p.kind))}<span class="clip">${esc(p.name)}</span></button>`).join('')}</div>
- <div class="bottom">${btn('lab/open','工具与扩展','folder','')}${btn('about','工作台说明','info','')}</div>
- <div class="group"><span class="avatar">${ic('terminal')}</span><div>本机工作区<div class="sub"><i class="dot ${agent.available?'':'off'}"></i>Codex ${esc(agent.detail)}</div></div></div>`
+ ${projectList()}
+ <div class="bottom">${btn('trash','回收站','trash','')}${btn('lab/open','工具与扩展','folder','')}${btn('about','工作台说明','info','')}</div>
+ <div class="group" id="codexConnection">${connectionHtml()}</div>`
+}
+function confirmRemoval(id){
+ const target=items.find(p=>p.id===id)
+ if(!target)return
+ deleteTarget=target
+ modal('删除研究？',`<div class="removeNotice">
+   <p>将「<strong>${esc(target.name)}</strong>」的全部版本移至回收站？</p>
+   ${pendingAsk?.id===id?'<p>确认删除会停止本轮 Codex 咨询，未完成的回复不会保存。</p>':''}
+   <p class="sub">已保存的对话、实验和复核记录会一起保留。恢复后将回到原分组。</p>
+   <div class="actions">${btn('close','取消')}${btn('confirmDelete/'+target.id,'移至回收站','trash','btn confirmRemove')}</div></div>`)
+}
+async function openTrash(){
+ dismiss()
+ trashItems=await api('trash')
+ const rows=trashItems.map(p=>`<div class="trashRow">
+   ${ic(projectIcon(p.kind))}<div><strong>${esc(p.name)}</strong><small>v${p.revision}${p.deleted_at?' · 删除于 '+esc(p.deleted_at.slice(0,16).replace('T',' ')):''}</small></div>
+   ${btn('restore/'+p.id,'恢复','back')}</div>`).join('')
+ modal('回收站',`<section id="projectTrash">${rows?
+   `<p class="sub">恢复研究时，将同时恢复全部版本及关联记录。</p>${rows}`:'<p class="sub">回收站为空</p>'}</section>`)
+}
+async function changeProject(action,id){
+ if(changingProject)return
+ const target=action==='delete'?deleteTarget:action==='restore'?
+   (item?.id===id&&item.lifecycle==='deleted'?item:trashItems.find(p=>p.id===id)):items.find(p=>p.id===id)
+ if(!target||target.id!==id)return
+ const request={id,revision:target.latest??target.revision,action,expected:target.lifecycle||'active'}
+ changingProject=true
+ try{
+   const update=api('lifecycle',request)
+   if(action==='delete'&&pendingAsk?.id===id)pendingAsk.removing=update
+   const changed=await update
+   if(action==='delete'||action==='restore'){
+     if(action==='delete'&&pendingAsk?.id===id)clearAsk()
+     deleteTarget=null
+     if($('modal').open)$('modal').close()
+     if(action==='restore'){
+       dismiss()
+       await refresh(await api('project?id='+id))
+     }else if(item?.id===id){
+       dismiss()
+       await refresh()
+     }else{
+       items=items.filter(p=>p.id!==id)
+       navigation()
+       showAskStatus()
+     }
+   }else{
+     target.lifecycle=changed.lifecycle
+     if(item?.id===id){
+       item.lifecycle=changed.lifecycle
+       projectGroup=changed.lifecycle
+       render()
+     }else navigation()
+   }
+   notice({complete:'已标记完成，可在“已完成”中查看',reopen:'已移回进行中',delete:'已移至回收站',
+     restore:changed.lifecycle==='completed'?'已恢复到“已完成”':'已恢复到“进行中”'}[action])
+ }finally{changingProject=false}
 }
 function tableHtml(t){
  if(!t.rows.length)return '<p class="panelText" style="padding:10px 16px">没有登记整件候选。可在编辑工况中加入测试数据。</p>'
@@ -106,10 +224,11 @@ function tableHtml(t){
 }
 function figure(s,d){
  const title=s.kind==='storage'?'供需曲线':s.kind==='cooling'?'冷板候选复核':'安装朝向对照'
- const legend=s.kind==='storage'?'<div class="legend"><i></i>可供热功率<i class="dash"></i>负荷需求</div>':btn('edit','调整工况','edit','link')
+ const adjust=item.lifecycle==='deleted'?'':btn('edit','调整工况','edit','link')
+ const legend=s.kind==='storage'?'<div class="legend"><i></i>可供热功率<i class="dash"></i>负荷需求</div>':adjust
  let v=tableHtml(d.table)
  if(s.kind==='storage'){
-  v=`<div class="chartScroll">${plot(s.periods)}</div><div class="caption"><span id="chartInfo">共 ${s.periods.length} 个时段　·　总效率 ${+(s.efficiency*100).toFixed(3)}%</span>${btn('edit','调整工况','edit','link')}</div>`
+  v=`<div class="chartScroll">${plot(s.periods)}</div><div class="caption"><span id="chartInfo">共 ${s.periods.length} 个时段　·　总效率 ${+(s.efficiency*100).toFixed(3)}%</span>${adjust}</div>`
  }else if(s.kind==='cooling'){
   const total=Math.max(1,s.pump,s.other,...d.table.rows.map(r=>r[4]))
   const budget=+(s.pump-s.other).toPrecision(6)
@@ -126,10 +245,11 @@ function figure(s,d){
 }
 function panel(t='facts'){
  const d=item.result
+ const removed=item.lifecycle==='deleted'
  const record=r=>`<div class="item"><div class="between"><b>版本 ${r.revision}</b>${btn('version/'+r.revision,r.revision===item.revision?'正在查看':'查看','','link')}</div><small>${esc(r.created.replace('T',' '))}</small><p>${esc(r.summary)}</p><small>${esc(r.review||'尚未记录复核意见')}</small></div>`
  $('right').innerHTML=`<div class="bar">${btn('facts','研究依据','','tab '+(t==='facts'?'sel':''))}${btn('history','复核记录','','tab '+(t==='history'?'sel':''))}<span class="spacer"></span>${ico('dismiss','收起','close')}</div>
- <div class="scroll">${t==='facts'?item.spec.kind==='research'?projectUI.facts(item):`<div class="part"><div class="between"><h3>部件要求</h3>${btn('edit','编辑','edit','link')}</div>${d.requirements.map(v=>kv(v.name,v.value)).join('')}</div>
- <div class="part"><div class="between"><h3>现有证据</h3>${btn('evidence','更改','','link')}</div><div class="panelText">${esc(modes[item.spec.kind][item.spec.evidence])}</div><p class="evidence">${esc(item.source||'尚未填写来源')}</p></div>
+ <div class="scroll">${t==='facts'?item.spec.kind==='research'?projectUI.facts(item):`<div class="part"><div class="between"><h3>部件要求</h3>${removed?'':btn('edit','编辑','edit','link')}</div>${d.requirements.map(v=>kv(v.name,v.value)).join('')}</div>
+ <div class="part"><div class="between"><h3>现有证据</h3>${removed?'':btn('evidence','更改','','link')}</div><div class="panelText">${esc(modes[item.spec.kind][item.spec.evidence])}</div><p class="evidence">${esc(item.source||'尚未填写来源')}</p></div>
  <div class="part"><h3>决策路径</h3><div class="steps">${d.steps.map(v=>`<div class="step ${v.state}"><span class="status">${ic(v.state==='ok'?'tick':v.state)}</span><b>${esc(v.name)}</b><p>${esc(v.detail)}</p></div>`).join('')}</div>${item.spec.kind==='cooling'?btn('materials/open','查阅渗透率资料','list','link'):''}</div>`:
  `<div class="part"><h3>当前版本与历史记录</h3><p class="evidence">工况更新会保留旧版记录，复核意见仅适用于登记时的版本。</p>
  ${btn('lab/history','查看本版实验记录','flask','link')}
@@ -174,64 +294,178 @@ function systemHeading(s,d,scenario){
  <p class="copy">${esc(scenario)}${inferred?'当前为供需初选，待核对整件性能。':''}</p>`
 }
 function render(){
- const d=item.result,s=item.spec
- const old=item.latest!==item.revision
- const scenario={storage:`${s.periods?.length} 个时段的供需数据，初始为空，优先直供。`,cooling:`${s.load} kW 热负荷，入口 ${s.inlet} °C，泵压上限 ${s.pump} kPa。`,carbon:`热源 ${s.load} W，热点限温 ${s.limit} °C。比较材料朝向。`}[s.kind]
+ const previous=$('question')
+ if(previous?.value)askDrafts.set(previous.dataset.chat,previous.value)
  navigation()
- $('header').innerHTML=ico('nav','项目列表','nav')+`<strong class="clip">${esc(item.name)}</strong><small>v${item.revision}</small><span class="spacer"></span>${btn('research/open','研究计划','list','link planLink')}${btn('lab/history','实验记录','flask','link pmLog')}${ico('side','研究依据','side')}`
- $('view').innerHTML=`${old?`<p class="note">正在查看历史版本。${btn('open/'+item.id,'返回最新版','back','link')}</p>`:''}
+ if(!item){
+  chartObserver?.disconnect()
+  $('header').innerHTML=ico('nav','项目列表','nav')+'<strong>研究工作台</strong>'
+  $('right').innerHTML=$('dock').innerHTML=''
+  $('view').innerHTML=`<section id="emptyProjects">${ic('folder')}<h1>暂无研究</h1>
+    <p>新建一项研究，或从回收站恢复已有项目。</p>
+    <div class="actions">${btn('new','新建研究','plus','btn primary')}${btn('trash','回收站','trash')}</div></section>`
+  return
+ }
+ const d=item.result,s=item.spec
+ const old=item.latest!==item.revision,deleted=item.lifecycle==='deleted'
+ const scenario={storage:`${s.periods?.length} 个时段的供需数据，初始为空，优先直供。`,cooling:`${s.load} kW 热负荷，入口 ${s.inlet} °C，泵压上限 ${s.pump} kPa。`,carbon:`热源 ${s.load} W，热点限温 ${s.limit} °C。比较材料朝向。`}[s.kind]
+ $('header').innerHTML=ico('nav','项目列表','nav')+`<strong class="clip">${esc(item.name)}</strong><small>v${item.revision}</small>${item.lifecycle==='completed'?pill('已完成','neutral'):''}<span class="spacer"></span>${btn('research/open','研究计划','list','link planLink')}${btn('lab/history','实验记录','flask','link pmLog')}${ico('side','研究依据','side')}`
+ $('view').innerHTML=`${deleted?`<p class="note" id="deletedProject">该研究已移至回收站，仅供查阅。${btn('restore/'+item.id,'恢复研究','back','link')}</p>`:
+   old?`<p class="note">正在查看历史版本。${btn('open/'+item.id,'返回最新版','back','link')}</p>`:''}
  ${s.kind==='research'?projectUI.main(item):`${systemHeading(s,d,scenario)}
  ${figure(s,d)}
  <details class="systemNotes"><summary>系统构成与核算方法</summary><div class="comps">${d.components.map(esc).join('　·　')}</div><p class="copy">${esc(d.strategy)}</p></details>
  <div class="result ${d.status!=='feasible'?'warn':''}" style="margin-top:8px">${ic(d.status==='feasible'?'check':'info')}<div>${esc(d.next)}</div></div>
- ${!old?projectUI.downstream(item):''}`}
+ ${!old&&!deleted?projectUI.downstream(item):''}`}
  <div id="pmBack"></div>
  ${item.review?`<div class="note"><b>复核意见　</b>${esc(item.review)}</div>`:''}
- <div class="actions">${btn('edit',old?'复制为新研究':'编辑条件','edit','btn')}${s.kind==='research'?'':btn('detail','核算明细','list')}${!old?btn('review','记录意见','tick'):''}${btn('export','导出','','link')}</div>
- <section id="replies">${item.messages.map(m=>`<div class="chatItem"><div class="ask">${esc(m.question)}</div><div class="by">${logo}Codex<small>工程建议</small></div><p>${esc(m.answer)}</p></div>`).join('')}</section>`
+ <div class="actions">${deleted?'':btn('edit',old?'复制为新研究':'编辑条件','edit','btn')}${s.kind==='research'?'':btn('detail','核算明细','list')}${!old&&!deleted?btn('review','记录意见','tick'):''}${btn('export','导出','','link')}
+ ${old||deleted?'':projectButtons(item)}</div>
+ <section id="replies"><div id="answered"></div><div id="sending"></div></section>`
  chartReadout()
  panel()
  projectUI.recent(item).catch(e=>notice(e.message))
- $('dock').innerHTML=old?'':`<form id="askForm" class="composer">
- <textarea id="question" aria-label="向 Codex 提问" maxlength="8000" placeholder="向 Codex 询问方案、假设或下一步研究…" required></textarea>
- <div class="row"><button type="button" data-act="prompt" class="chip">建议问题</button><span class="sub">${busy?'Codex 正在分析…':'发送时将问题、设计表及来源交给 Codex'}</span><div class="spacer"></div><button class="ico send primary" ${busy?'disabled':''} title="发送给 Codex" aria-label="发送给 Codex">${ic('send')}</button></div></form>`
- if(!old){
-  $('askForm').onsubmit=send
+ const cap=d.compute
+ const compute=cap?`<label class="computeAllow" title="${esc(cap.scope)}"><input id="allowCompute" type="checkbox" ${cap.reference?'':'checked'}>${cap.reference?'允许独立对照':'允许本机计算'}</label>
+   <button type="button" class="chip" data-act="localSettings" title="${esc(cap.model)}">${ic('terminal')}计算设置</button>`:''
+ $('dock').innerHTML=old||deleted?'':`<form id="askForm" class="composer">
+ <textarea id="question" aria-label="向 Codex 提问" maxlength="8000" placeholder="${cap?'向 Codex 提问，或要求按指定网格运行并分析…':'向 Codex 询问方案、假设或下一步研究…'}" required></textarea>
+ <div class="row${cap?' computeRow':''}">${compute}<button type="button" data-act="prompt" class="chip">建议问题</button><span class="sub"></span><div class="spacer"></div><button class="ico send primary" title="发送给 Codex" aria-label="发送给 Codex">${ic('send')}</button></div></form>`
+ if(!old&&!deleted){
+  $('question').dataset.chat=chatKey()
+  $('question').value=askDrafts.get(chatKey())||''
+  askDrafts.delete(chatKey())
+  $('askForm').onsubmit=e=>{e.preventDefault();return send()}
+  if(cap){
+    const toggle=$('allowCompute')
+    if(computeModes.has(chatKey()))toggle.checked=computeModes.get(chatKey())
+    toggle.onchange=()=>{computeModes.set(chatKey(),toggle.checked);showAskStatus()}
+  }
   $('question').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey){e.preventDefault();$('askForm').requestSubmit()}}
  }
+ renderReplies()
+ showAskStatus()
 }
 async function openItem(id,revision){
  dismiss()
  const query='project?id='+encodeURIComponent(id)+(revision?'&revision='+revision:'')
  item=await api(query)
- render();$('feed').scrollTop=0
+ projectGroup=item.lifecycle==='completed'?'completed':'active'
+ render();$('feed').scrollTop=pendingAsk?.key===chatKey()?$('feed').scrollHeight:0
 }
 async function refresh(saved){
- items=await api('list');item=saved||await api('project?id='+items[0].id)
+ items=await api('list')
+ const first=items.find(p=>p.lifecycle!=='completed')||items[0]
+ item=saved||(first?await api('project?id='+first.id):null)
+ projectGroup=item?.lifecycle==='completed'?'completed':'active'
  render();$('feed').scrollTop=0
 }
-async function send(e){
- e.preventDefault()
- if(busy)return
- const question=$('question').value.trim()
+const computeModes=new Map()
+function runLink(run,name='查看实验记录'){
+ return /^[a-f0-9]{32}$/.test(run||'')?btn('lab/record:'+run,name,'flask','link'):''
+}
+function renderReplies(){
+ $('answered').innerHTML=item.messages.map(m=>{
+   let answer
+   try{answer=renderMarkdown(m.answer)}catch{answer=`<p>${esc(m.answer)}</p>`}
+   return `<div class="chatItem"><div class="ask">${esc(m.question)}</div><div class="by">${logo}Codex<small>${m.run?'本机实验':'工程建议'}</small>${runLink(m.run)}</div>${answer}</div>`
+ }).join('')
+}
+function clearAsk(){
+ clearTimeout(pendingAsk.timer)
+ pendingAsk=null
+ showConnection()
+}
+// Status is advisory. Never resend a question when a connection check fails.
+async function pollAsk(ask){
+ if(ask!==pendingAsk)return
+ let progress
+ try{progress=await api(`ask-status?id=${encodeURIComponent(ask.id)}&revision=${ask.revision}`)}
+ catch{progress={phase:'idle'}}
+ if(ask!==pendingAsk)return
+ const {phase,detail,attempt,max_attempts}=progress
+ const previous=ask.status
+ if(ask.compute||phase==='reconnecting'||phase==='connecting')ask.timer=setTimeout(()=>pollAsk(ask),1000)
+ if(phase==='reconnecting'||phase==='connecting'){
+   ask.status=attempt>1?`正在重连 ${attempt-1}/${max_attempts-1}`:'正在连接'
+   if(previous===ask.status&&ask.detail===detail)return
+   ask.detail=detail
+ }else if(phase==='solving'||phase==='reviewing'){
+   ask.status=phase==='solving'?'正在计算':'正在复核'
+   ask.run=progress.run
+   ask.detail=detail
+ }else{
+   ask.status=phase==='answering'?'正在分析':'等待回复'
+   ask.detail=''
+ }
+ showConnection()
+ showAskStatus()
+}
+function showAskStatus(){
+ if(!item)return
+ const form=$('askForm'),key=chatKey(),mine=pendingAsk?.key===key
+ const status=failedAsks.map((m,i)=>m.key===key?`<div class="chatItem"><div class="ask">${esc(m.question)}</div>
+   <div class="by computeStatus">${m.compute?'未收到完整回复，请先核对实验记录。':'咨询失败'}${runLink(m.run)} ${form&&!pendingAsk?btn('retryAsk/'+i,'重试','back','link'):''}</div></div>`:'').join('')
+ const detail=pendingAsk?.detail?esc(pendingAsk.detail)+'，':''
+ $('sending').innerHTML=status+(mine&&item.messages.length===pendingAsk.count?
+   `<div class="chatItem"><div class="ask">${esc(pendingAsk.question)}</div><div class="by computeStatus" role="status">${logo}Codex ${detail}${esc(pendingAsk.status)}… ${runLink(pendingAsk.run,pendingAsk.status==='正在计算'?'查看进度或停止':'查看实验记录')}</div></div>`:'')
+ if(!form)return
+ form.querySelector('.send').disabled=!!pendingAsk
+ form.querySelector('.sub').textContent=mine?'可继续输入，分析完成后发送':pendingAsk?'Codex 正在处理其他会话…':
+  item.result?.compute?($('allowCompute')?.checked?'按需运行一次，回传摘要':'仅咨询，附最近结果摘要'):'发送时将问题、设计表及来源交给 Codex'
+}
+async function send(retry){
+ if(pendingAsk||!$('askForm'))return
+ const key=chatKey(),input=$('question')
+ if(retry!=null&&failedAsks[retry]?.key!==key)return
+ const previous=retry==null?null:failedAsks.splice(retry,1)[0]
+ const question=previous?.question??input.value.trim()
  if(!question)return
  const {id,revision}=item
- busy=id;const form=$('askForm')
- form.querySelector('.sub').textContent='Codex 正在分析…'
- form.querySelector('.send').disabled=true
+ clearTimeout(probeTimer)
+ const compute=!!$('allowCompute')?.checked&&(!previous||previous.compute===true)
+ const token=compute?(previous?.token||crypto.randomUUID().replaceAll('-','')):null
+ const ask={id,revision,key,question,compute,count:item.messages.length,status:'正在连接'}
+ pendingAsk=ask
+ ask.timer=setTimeout(()=>pollAsk(ask),1000)
+ showConnection()
+ if(retry==null)input.value=''
+ showAskStatus()
+ const feed=$('feed')
+ feed.scrollTop=feed.scrollHeight
+ let data,error
  try{
-   const data=await api('ask',{id,revision,question})
-   if(item.id===id&&item.revision===revision){
-    item=data;busy='';render();$('feed').scrollTop=$('feed').scrollHeight
-   }else notice('咨询结果已保存到原版本。')
- }catch(err){notice(err.message)}
- finally{
-  busy=''
-  if($('askForm')){
-   $('askForm').querySelector('.send').disabled=false
-   $('askForm').querySelector('.sub').textContent='发送时将问题、设计表及来源交给 Codex'
-  }
+   data=await api('ask',{id,revision,question,...(compute?{compute:true,request_id:token}:{})})
+ }catch(err){error=err}
+ // Either response can arrive first. Only a successful deletion invalidates this request.
+ if(ask.removing)await ask.removing.catch(()=>{})
+ if(pendingAsk!==ask)return
+ const follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<=4
+ if(error?.connection||(!error&&!data.cancelled)){
+   if(probe)probe.stale=true
+   agent=error?{available:false,detail:error.message.split('，')[0]}:{available:true,detail:'已连接',version:agent.version}
  }
+ clearAsk()
+ if(error){
+   if(compute)failedAsks.push({key,question,compute,token,run:ask.run})
+   else if(chatKey()===key&&$('question')&&!$('question').value)$('question').value=question
+   else if(chatKey()!==key&&!askDrafts.has(key))askDrafts.set(key,question)
+   else failedAsks.push({key,question})
+ }
+ showAskStatus()
+ if(error)return notice(error.message)
+ if(data.cancelled){
+   // Another tab deleted this project. Keep the current selection if it is unrelated.
+   try{
+     if(item?.id===id)await refresh()
+     else{items=await api('list');navigation()}
+   }catch(err){notice(err.message)}
+   return
+ }
+ if(chatKey()!==key)return notice('咨询结果已保存到原版本。')
+ if(data.latest>item.latest){item=data;render()}
+ else{item.messages=data.messages;renderReplies();if(item.result?.compute)projectUI.localRun?.(item).catch(e=>notice(e.message))}
+ if(follow)$('answered').querySelector('.chatItem:last-child .by')?.scrollIntoView({block:'start'})
 }
 const defaults={
  storage:{kind:'storage',efficiency:.8,evidence:'none',periods:[{hours:3,supply:120,demand:80},{hours:2,supply:40,demand:80}]},
@@ -315,10 +549,20 @@ async function act(action){
    break
  }
  case 'search':searchProjects();break
+ case 'reconnect':await checkConnection();break
  case 'nav':app.classList.toggle(innerWidth<=1080?'showNav':'leftOff');break
  case 'side':app.classList.toggle(innerWidth<=815?'showSide':'rightOff');break
  case 'dismiss':dismiss();break
- case 'close':$('modal').close();break
+ case 'close':deleteTarget=null;$('modal').close();break
+ case 'group':
+   projectGroup=k
+   navigation()
+   $('left').querySelector?.(`[data-act="group/${k}"]`)?.focus()
+   break
+ case 'complete':case 'reopen':case 'restore':await changeProject(a,k);break
+ case 'delete':confirmRemoval(k);break
+ case 'confirmDelete':await changeProject('delete',k);break
+ case 'trash':await openTrash();break
  case 'open':if($('finder')&&$('modal').open)$('modal').close();await openItem(k);break
  case 'version':await openItem(item.id,k);break
  case 'new':dismiss();await entry.open();break
@@ -344,7 +588,21 @@ async function act(action){
  }
  case 'related':category=k;await catalog();break
  case 'cat':category=k;showCategory();break
- case 'prompt':$('question').value='按当前目标，哪些问题已经能下结论？还缺哪项最可能改变选型的证据？请给出最省计算量的方案。';$('question').focus();break
+ case 'retryAsk':await send(Number(k));break
+ case 'localSettings':await lab.openCompute(item.result.compute.plugin);break
+ case 'prompt':
+  if(item.result.compute){
+   const c=item.result.compute
+   const solver=c.plugin==='comsol-macro'?'COMSOL':''
+   $('question').value=$('allowCompute').checked?
+     `请在本机运行一次${solver}${c.model}${c.reference?'独立对照':''}，未指定的参数请代拟。按网格自动分配${solver?'核心数':' MPI 进程'}，读取结果并分析误差与下一步。`:
+     '请根据本版最近一次计算的实际结果分析误差，并建议下一组对照。若还没有实验，请先说明适用条件。'
+   $('question').focus();break
+  }
+  $('question').value=item.result.benchmark?
+    '请按我的研究问题和已给条件拟定一套 LBM 对流基准，列出参数表、边界、初值和验证步骤。未知参数请给出建议值并说明依据。':
+    '按当前目标，哪些问题已经能下结论？还缺哪项最可能改变选型的证据？请给出最省计算量的方案。'
+  $('question').focus();break
  case 'detail':modal('核算明细',`<div class="item">${item.result.requirements.map(v=>kv(v.name,v.value)).join('')}</div>${tableHtml(item.result.table)}${item.result.checks.map(c=>`<p class="panelText">${esc(c)}</p>`).join('')}<hr style="border:0;border-top:1px solid var(--line)"><small>${esc(item.source||'未标注来源')}</small>`);break
  case 'review':modal('记录复核意见',`<p>当前任务 · 第 ${item.revision} 版</p><textarea maxlength="1000" rows="4" id="note" placeholder="记录研究者、采用条件、待核对项和理由">${esc(item.review)}</textarea><div class="actions">${btn('close','取消')}${btn('reviewSave','保存意见','tick','btn primary')}</div>`);break
  case 'reviewSave':item=await api('review',{id:item.id,revision:item.revision,note:$('note').value});$('modal').close();render();showPanel('history');break
@@ -354,9 +612,10 @@ async function act(action){
   const url=URL.createObjectURL(new Blob([JSON.stringify({id,revision,name,source,spec,result,task,review,created},null,2)],{type:'application/json'}))
   const a=document.createElement('a');a.href=url;a.download=`PM-${name.replace(/[^\w\u4e00-\u9fa5-]/g,'_')}-v${revision}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);break
  }
- case 'about':modal('PM-Agent 3.1 · 本机研究工作台',`<p>从系统、部件、介观或微观任一层独立开题，也可继承上游研究条件。算例用于学习和模型验证，具体的故障复现收在工具与扩展中。记录保存在本机 SQLite 数据库。</p>
+ case 'about':modal('PM-Agent 4.1 · 本机研究工作台',`<p>从系统、部件、介观或微观任一层独立开题，也可继承上游研究条件。算例用于学习和模型验证，具体的故障复现收在工具与扩展中。记录保存在本机 SQLite 数据库。</p>
    <p>研究计划在本机执行。可单步或自动推进泡沫铜板型复核，试算新层厚前须确认。点击“发送摘要给 Codex”才会将候选动作和数值摘要发给模型，建议需手动采纳。</p>
-   <p>在咨询框点击发送或按 Enter 会将问题、当前设计表、来源和核算结果发给本机登录的 Codex。每个设计版本有独立会话，咨询无法执行本机求解。</p>
+   <p>点击发送或按 Enter，会向已登录的 Codex 提交问题、当前设计表、来源和本版最近的计算摘要。各版本有独立会话。允许本机计算时，明确的计算请求可调用一次本版 MPI 或 COMSOL 求解器。实验完成后自动回传摘要供分析。取消勾选可只咨询，完整场文件保留在本机。</p>
+   <p>从部件设计选择“COMSOL 宏观仿真”，可进行二维稳态平板导热、平行板流动和通道受热计算。计算会使用本机 COMSOL 许可。实验记录提供已求解的 .mph 模型和采样场数据。</p>
    <p>科研插件按系统、部件、介观和微观分层。初筛、基准、对照与诊断都按设计版本单独留档。插件结果不会替换设计数据。仅启用已审查的本机扩展。导出设计包含当前设计与复核意见，不含咨询对话。研究计划可单独导出。</p><p class="sub">Codex ${esc(agent.version||'')} · ${esc(agent.detail)}</p>`);break
  }
 }
@@ -390,7 +649,6 @@ async function start(){
      await entry.open()
    }
  }
- agent=await api('codex')
- navigation()
+ await checkConnection(0)
 }
 start().catch(e=>notice(e.message))

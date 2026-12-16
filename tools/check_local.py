@@ -46,7 +46,7 @@ def _server():
 def _web():
     folder = ROOT/'web'
     page = (folder/'index.html').read_text(encoding='utf-8')
-    assets = set(re.findall(r"""(?:src|href)=["']/([\w.-]+\.(?:js|css|svg))["']""", page))
+    assets = set(re.findall(r"""(?:src|href)=["']/((?:vendor/)?[\w.-]+\.(?:js|css|svg))["']""", page))
     _files(*(folder/name for name in sorted(assets | {'app.js', 'style.css'})))
     return f'web/index.html 及 {len(assets)} 个引用文件'
 
@@ -88,7 +88,8 @@ def _comsol(kind):
     from scripts import pcm_transient as pcm, verify_comsol as installation
     if kind == 'batch':
         return _files(installation.BATCH, installation.SLAB)
-    sources = ('PmPcm.java',) if kind == 'pcm' else ('PmConjugate.java', 'conjugate.py', 'cht_reference.py')
+    sources = {'pcm': ('PmPcm.java',), 'cht': ('PmConjugate.java', 'conjugate.py', 'cht_reference.py'),
+               'macro': ('PmMacro.java', 'comsol_macro.py', 'local_compute.py')}[kind]
     return _files(pcm.COMPILER, pcm.JAVA, *(ROOT/'scripts'/name for name in sources),
                   dirs=(pcm.BASE/'plugins', pcm.BASE/'lib/win64'))
 
@@ -105,6 +106,18 @@ def _legacy(kind):
         return _files(adapter.CXX, adapter.MPI, adapter.SDK/'Include/mpi.h',
                       adapter.SDK/'Lib/x64/msmpi.lib', *adapter.SOURCES)
     return _files(adapter.COMPILER, adapter.SOURCE)
+
+
+def _rbc_mpi():
+    from scripts import local_compute, rbc
+    plan = local_compute.plan(200, 100)
+    tools = rbc.toolchain()
+    return (f"200 × 100 网格建议 {plan['recommended']} 个进程，"
+            f"可手动选择 1 至 {plan['max_processes']} 个。"
+            + _files(tools['compiler'], tools['mpi'], tools['include']/'mpi.h',
+                     tools['lib']/'msmpi.lib', rbc.SOURCE, rbc.HEADER,
+                     *(ROOT/'scripts'/f for f in ('poiseuille_mpi.cpp','scalar_mpi.cpp','kelvin_mpi.cpp',
+                                                 'poiseuille.py','scalar.py','kelvin_mpi.py','pore_flow.cpp'))))
 
 
 def report():
@@ -128,8 +141,10 @@ def report():
     check('numpy', 'NumPy · 几何与流动', lambda: _package('numpy'))
     check('scipy', 'SciPy · 热学复核', lambda: _package('scipy'))
     check('g++', 'g++ · 三维 LBM 编译器路径', lambda: _command('g++'))
+    check('rbc-mpi', '介观研究 · Windows MPI 环境与求解器源码', _rbc_mpi)
     check('lbm', '三维 LBM 源文件', lambda: _files(*(ROOT/'scripts'/name for name in
           ('kelvin.py', 'pore_engine.py', 'pore_flow.cpp', 'pore_study.py'))))
+    check('comsol-macro', 'COMSOL 宏观仿真文件', lambda: _comsol('macro'))
     check('comsol-pcm', 'COMSOL 充热文件', lambda: _comsol('pcm'))
     check('comsol-cht', 'COMSOL 流热文件', lambda: _comsol('cht'))
     check('comsol-batch', 'COMSOL 平板基准文件', lambda: _comsol('batch'))
