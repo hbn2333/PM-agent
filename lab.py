@@ -10,12 +10,13 @@ from diagnostics import diagnose
 from evidence import Evidence, applicability
 from plugin_host import Host, SHIPPED, bindings, evaluate_design, number
 from scripts import flow_pilot, pore_study, rbc, poiseuille, scalar, kelvin_mpi, comsol_macro
+from scripts import comsol_model
 from agent_core import computation
 from workbench import BUSY, dump, run_solver
 
 MPI_MODELS = {'rbc-mpi':rbc, 'poiseuille-mpi':poiseuille, 'kelvin-mpi':kelvin_mpi,
               **{kind+'-mpi':scalar.Scalar(kind) for kind in ('heat','mass','phase')}}
-LOCAL_MODELS = {**MPI_MODELS, computation.COMSOL:comsol_macro}
+LOCAL_MODELS = {**MPI_MODELS, computation.COMSOL:comsol_macro, computation.BUILDER:comsol_model}
 PILOTS = {'flow-pilot':flow_pilot, 'copper-flow':pore_study, **LOCAL_MODELS}
 
 
@@ -156,14 +157,16 @@ class Lab:
         return self.compute_plan(key,revision,'rbc-mpi',height=height,processes=processes)
 
     def comsol_file(self,run,name):
-        if name not in ('result.mph','field.csv') or not re.fullmatch('[a-f0-9]{32}',run):
+        if name not in ('result.mph','field.csv','model.json') or not re.fullmatch('[a-f0-9]{32}',run):
             raise ValueError('无效的 COMSOL 文件请求。')
         record=self.read(run)
         result=record['result']
-        if (record['plugin']['id']!=computation.COMSOL or record['state']!='finished'
+        plugin=record['plugin']['id']
+        if (plugin not in (computation.COMSOL,computation.BUILDER) or record['state']!='finished'
+                or name=='model.json' and plugin!=computation.BUILDER
                 or result.get('ok') is not True or result.get('run_id')!=run):
             raise ValueError('没有通过完整性检查的 COMSOL 结果。')
-        root=comsol_macro.OUTPUT.resolve()
+        root=LOCAL_MODELS[plugin].OUTPUT.resolve()
         path=root/run/name
         if path.resolve()!=path or not path.is_file():
             raise ValueError('本机实验文件已移动或不存在。')

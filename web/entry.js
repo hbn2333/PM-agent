@@ -140,7 +140,7 @@ const entry=(()=>{
         `<option value="${esc(v)}"${v===value?' selected':''}>${esc(text)}</option>`).join('')}</select>`
     }else{
       const bounds=(min==null?'':` min="${esc(min)}"`)+(max==null?'':` max="${esc(max)}"`)
-      const step=topic.id==='comsol'&&['cores','nx','ny'].includes(key)?'1':'any'
+      const step=['comsol','comsol-model'].includes(topic.id)&&['cores','nx','ny','rounds'].includes(key)?'1':'any'
       const kind=type==='number'?`type="number" step="${step}"`:'type="text" maxlength="500"'
       const list=allowed?` list="entry-${esc(key)}"`:''
       const hint=benchmark?.suggested?.includes(key)?` placeholder="建议 ${esc(benchmark[key])}"`:''
@@ -165,8 +165,8 @@ const entry=(()=>{
       <p class="entry-lead">${esc(scope)}</p>${ref}
       ${example?'<div class="entry-ref"><b>示例工况</b>　预填参数仅供试用。用于实际研究前，请替换参数并更新来源。</div>':''}
       <label>研究名称 <span>*</span><input name="name" required maxlength="80" value="${esc(d.name)}"></label>
-      <label>研究问题 <span>*</span><textarea name="question" required maxlength="500" rows="2" placeholder="${esc(summary)}">${esc(d.question)}</textarea></label>
-      ${topic.fields.length?`<div class="entry-divider"><b>已知条件</b><small>带 * 的项目必填，未知数据请留空。</small></div>
+      <label>研究问题 <span>*</span><textarea name="question" required maxlength="500" rows="${topic.id==='comsol-model'?4:2}" placeholder="${topic.id==='comsol-model'?'例如，铝板长 60 mm、宽 30 mm，中心开直径 8 mm 的圆孔。左端 80 °C，右端 20 °C，其余边界绝热。计算稳态温度场并加密网格复核。':esc(summary)}">${esc(d.question)}</textarea></label>
+      ${topic.fields.length?`<div class="entry-divider"><b>${topic.id==='comsol-model'?'求解设置':'已知条件'}</b><small>${topic.id==='comsol-model'?'创建研究后，可由 Codex 按研究问题建模求解。':'带 * 的项目必填，未知数据请留空。'}</small></div>
         ${controls(fields.filter(f=>!f.advanced))}${advanced}`:''}
       <label>数据来源、适用工况与假设 <span id="entrySourceMark"${requireSource?'':' hidden'}>* 请注明证据出处</span>
         <textarea name="source" maxlength="500" rows="2"${requireSource?' required':''} placeholder="记录试验编号、文献出处或采用的假设">${esc(d.source)}</textarea></label>

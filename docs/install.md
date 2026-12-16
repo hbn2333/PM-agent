@@ -1,4 +1,4 @@
-# PM-Agent 4.1 本机安装与复测
+# PM-Agent 4.2 本机安装与复测
 
 ## 在 Windows 上启动
 
@@ -46,7 +46,7 @@ python -m venv .venv
 | 理想泡沫铜预览和三维流动 | 预览需要 NumPy。求解另需 PATH 中支持 C++17、OpenMP 的 `g++`。代码随项目提供，见[孔尺度计算](pore-study.md)。 |
 | [介观 MPI 求解器](mesoscale-40.md) | Windows x64、PATH 中的 64 位 MinGW `g++.exe`（C++17）、Microsoft MPI 运行时和 SDK。使用默认安装目录或 `MSMPI_BIN`、`MSMPI_INC`、`MSMPI_LIB64`。Kelvin 骨架另需 NumPy。运行 `python -X utf8 tools/check_local.py` 可检查文件路径和并行建议。可通过面板或已授权的 Codex 对话启动求解。 |
 | 冷板热点与流热独立复核 | NumPy 和 SciPy。完整的[流热复核](copper-cht.md)还需 COMSOL。 |
-| [COMSOL 宏观仿真](comsol-41.md)、充热、流热及平板基准 | 在 Windows 注册表和默认安装目录查找 COMSOL，可在启动前设置 `PM_COMSOL_HOME` 指向 `Multiphysics` 根目录。已在本机 6.4 验证。需要可用的许可证、随附 Java 和 `comsolcompile.exe`，平板基准另用 `comsolbatch.exe` 和示例模型。 |
+| [COMSOL 自主建模](modeling-42.md)、[快速算例](comsol-41.md)、充热、流热及平板基准 | 在 Windows 注册表和默认安装目录查找 COMSOL，可在启动前设置 `PM_COMSOL_HOME` 指向 `Multiphysics` 根目录。已在本机 6.4 验证。需要可用的许可证、随附 Java 和 `comsolcompile.exe`，平板基准另用 `comsolbatch.exe` 和示例模型。自主建模还需可用的 Codex CLI。 |
 | 历史流动、对流、传质和导热基准 | 依赖原机源码及编译工具，部分还用 MS-MPI。按检查报告和 `scripts/verify_*` 逐项核对。仅改工具清单中的路径不会改变脚本。 |
 | Codex 咨询与假设建议 | PATH 中可找到已登录的 Codex CLI。页面会探测本机账户状态。手动发送前确认问题、设计数据、来源或摘要允许交给所配置的模型。 |
 | 前端回归测试 | 使用 Node.js，浏览工作台无需构建前端。 |

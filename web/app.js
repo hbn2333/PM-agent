@@ -153,7 +153,7 @@ async function checkConnection(retry=null){
  showConnection()
 }
 function navigation(){
- $('left').innerHTML=`<div class="bar">${logo}PM-Agent <small class="pmVersion">4.1</small><i class="spacer"></i><span id="themeSwitch">${themeButton()}</span></div>
+ $('left').innerHTML=`<div class="bar">${logo}PM-Agent <small class="pmVersion">4.2</small><i class="spacer"></i><span id="themeSwitch">${themeButton()}</span></div>
  <div class="lab-nav">${btn('new','新建研究','plus','new')}
  ${btn('search','搜索研究<kbd aria-hidden="true">Ctrl K</kbd>','search','')}
  ${btn('lab/library','算例库','list','')}</div>
@@ -326,10 +326,11 @@ function render(){
  panel()
  projectUI.recent(item).catch(e=>notice(e.message))
  const cap=d.compute
+ const builder=cap?.plugin==='comsol-model'
  const compute=cap?`<label class="computeAllow" title="${esc(cap.scope)}"><input id="allowCompute" type="checkbox" ${cap.reference?'':'checked'}>${cap.reference?'允许独立对照':'允许本机计算'}</label>
-   <button type="button" class="chip" data-act="localSettings" title="${esc(cap.model)}">${ic('terminal')}计算设置</button>`:''
+   ${builder?builderUI.controls(cap,chatKey()):`<button type="button" class="chip" data-act="localSettings" title="${esc(cap.model)}">${ic('terminal')}计算设置</button>`}`:''
  $('dock').innerHTML=old||deleted?'':`<form id="askForm" class="composer">
- <textarea id="question" aria-label="向 Codex 提问" maxlength="8000" placeholder="${cap?'向 Codex 提问，或要求按指定网格运行并分析…':'向 Codex 询问方案、假设或下一步研究…'}" required></textarea>
+ <textarea id="question" aria-label="向 Codex 提问" maxlength="8000" placeholder="${builder?'描述几何、工况和目标，要求 Codex 建模求解或继续迭代…':cap?'向 Codex 提问，或要求按指定网格运行并分析…':'向 Codex 询问方案、假设或下一步研究…'}" required></textarea>
  <div class="row${cap?' computeRow':''}">${compute}<button type="button" data-act="prompt" class="chip">建议问题</button><span class="sub"></span><div class="spacer"></div><button class="ico send primary" title="发送给 Codex" aria-label="发送给 Codex">${ic('send')}</button></div></form>`
  if(!old&&!deleted){
   $('question').dataset.chat=chatKey()
@@ -340,6 +341,10 @@ function render(){
     const toggle=$('allowCompute')
     if(computeModes.has(chatKey()))toggle.checked=computeModes.get(chatKey())
     toggle.onchange=()=>{computeModes.set(chatKey(),toggle.checked);showAskStatus()}
+    if(builder){
+      $('builderRounds').onchange=()=>{builderUI.remember(chatKey());showAskStatus()}
+      if(!pendingAsk)resumeBuilder(item)
+    }
   }
   $('question').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey){e.preventDefault();$('askForm').requestSubmit()}}
  }
@@ -368,7 +373,8 @@ function renderReplies(){
  $('answered').innerHTML=item.messages.map(m=>{
    let answer
    try{answer=renderMarkdown(m.answer)}catch{answer=`<p>${esc(m.answer)}</p>`}
-   return `<div class="chatItem"><div class="ask">${esc(m.question)}</div><div class="by">${logo}Codex<small>${m.run?'本机实验':'工程建议'}</small>${runLink(m.run)}</div>${answer}</div>`
+   const links=m.runs?.length?m.runs.map((run,i)=>runLink(run,`第 ${i+1} 轮`)).join(''):runLink(m.run)
+   return `<div class="chatItem"><div class="ask">${esc(m.question)}</div><div class="by">${logo}Codex<small>${links?'本机实验':'工程建议'}</small>${links}</div>${answer}</div>`
  }).join('')
 }
 function clearAsk(){
@@ -376,14 +382,49 @@ function clearAsk(){
  pendingAsk=null
  showConnection()
 }
+// A reload can reattach to a running model. Polling and stopping never replay an ask.
+async function resumeBuilder(p){
+ const {id,revision}=p
+ const active=await api(`ask-status?id=${encodeURIComponent(id)}&revision=${revision}`).catch(()=>null)
+ if(p!==item||pendingAsk||!active?.builder)return
+ const ask=pendingAsk={id,revision,key:chatKey(),count:p.messages.length,restored:true,
+   rounds:active.rounds,compute:true,status:'已连接到建模任务',detail:active.detail,run:active.run}
+ showAskStatus()
+ ask.timer=setTimeout(()=>pollAsk(ask),1000)
+}
+async function stopCompute(){
+ const ask=pendingAsk
+ if(!ask?.rounds||ask.stopping||ask.key!==chatKey())return
+ ask.stopping=true
+ showAskStatus()
+ try{await api('stop-compute',{id:ask.id,revision:ask.revision})}
+ catch(e){
+   if(ask!==pendingAsk)return
+   ask.stopping=false
+   showAskStatus()
+   throw e
+ }
+}
 // Status is advisory. Never resend a question when a connection check fails.
 async function pollAsk(ask){
  if(ask!==pendingAsk)return
  let progress
  try{progress=await api(`ask-status?id=${encodeURIComponent(ask.id)}&revision=${ask.revision}`)}
- catch{progress={phase:'idle'}}
+ catch{progress={phase:'disconnected'}}
  if(ask!==pendingAsk)return
  const {phase,detail,attempt,max_attempts}=progress
+ if(ask.restored&&phase==='idle'){
+   const data=await api(`project?id=${ask.id}&revision=${ask.revision}`).catch(()=>null)
+   if(ask!==pendingAsk)return
+   clearAsk()
+   if(data&&chatKey()===ask.key){
+     item.messages=data.messages
+     renderReplies()
+     projectUI.localRun?.(item).catch(e=>notice(e.message))
+   }
+   showAskStatus()
+   return
+ }
  const previous=ask.status
  if(ask.compute||phase==='reconnecting'||phase==='connecting')ask.timer=setTimeout(()=>pollAsk(ask),1000)
  if(phase==='reconnecting'||phase==='connecting'){
@@ -395,8 +436,8 @@ async function pollAsk(ask){
    ask.run=progress.run
    ask.detail=detail
  }else{
-   ask.status=phase==='answering'?'正在分析':'等待回复'
-   ask.detail=''
+   ask.status=phase==='answering'?'正在分析':phase==='disconnected'?'正在恢复连接':'等待回复'
+   ask.detail=ask.rounds?detail:''
  }
  showConnection()
  showAskStatus()
@@ -407,10 +448,24 @@ function showAskStatus(){
  const status=failedAsks.map((m,i)=>m.key===key?`<div class="chatItem"><div class="ask">${esc(m.question)}</div>
    <div class="by computeStatus">${m.compute?'未收到完整回复，请先核对实验记录。':'咨询失败'}${runLink(m.run)} ${form&&!pendingAsk?btn('retryAsk/'+i,'重试','back','link'):''}</div></div>`:'').join('')
  const detail=pendingAsk?.detail?esc(pendingAsk.detail)+'，':''
+ const iterating=mine&&pendingAsk.rounds
+ const stop=iterating?`<button type="button" class="link stopBuilder" data-act="stopCompute" ${pendingAsk.stopping?'disabled':''}>${pendingAsk.stopping?'已请求停止':'停止建模与迭代'}</button>`:''
  $('sending').innerHTML=status+(mine&&item.messages.length===pendingAsk.count?
-   `<div class="chatItem"><div class="ask">${esc(pendingAsk.question)}</div><div class="by computeStatus" role="status">${logo}Codex ${detail}${esc(pendingAsk.status)}… ${runLink(pendingAsk.run,pendingAsk.status==='正在计算'?'查看进度或停止':'查看实验记录')}</div></div>`:'')
+   `<div class="chatItem">${pendingAsk.question?`<div class="ask">${esc(pendingAsk.question)}</div>`:''}<div class="by computeStatus" role="status">${logo}Codex ${detail}${esc(pendingAsk.status)}… ${runLink(pendingAsk.run,pendingAsk.status==='正在计算'?'查看进度或停止':'查看实验记录')}${stop}</div></div>`:'')
  if(!form)return
  form.querySelector('.send').disabled=!!pendingAsk
+ if(item.result?.compute?.plugin==='comsol-model'){
+   const allow=$('allowCompute'),rounds=$('builderRounds')
+   const label=$('builderBudget'),run=document.querySelector?.('[data-act="builderRun"]')
+   allow.disabled=!!iterating
+   rounds.disabled=!allow.checked||!!iterating
+   if(iterating)rounds.value=String(iterating)
+   if(label)label.textContent=allow.checked?`最多 ${rounds.value} 轮`:'仅咨询'
+   if(run)run.disabled=!!pendingAsk||!allow.checked
+   form.querySelector('.sub').textContent=iterating?'正在执行本次建模请求':pendingAsk?'Codex 正在处理咨询…':
+     allow.checked?'按需迭代，达到目标可提前停止':'仅分析，不启动求解'
+   return
+ }
  form.querySelector('.sub').textContent=mine?'可继续输入，分析完成后发送':pendingAsk?'Codex 正在处理其他会话…':
   item.result?.compute?($('allowCompute')?.checked?'按需运行一次，回传摘要':'仅咨询，附最近结果摘要'):'发送时将问题、设计表及来源交给 Codex'
 }
@@ -425,7 +480,9 @@ async function send(retry){
  clearTimeout(probeTimer)
  const compute=!!$('allowCompute')?.checked&&(!previous||previous.compute===true)
  const token=compute?(previous?.token||crypto.randomUUID().replaceAll('-','')):null
- const ask={id,revision,key,question,compute,count:item.messages.length,status:'正在连接'}
+ const rounds=compute&&item.result?.compute?.plugin==='comsol-model'?
+   previous?.rounds??builderUI.limit($('builderRounds').value):undefined
+ const ask={id,revision,key,question,compute,rounds,count:item.messages.length,status:'正在连接'}
  pendingAsk=ask
  ask.timer=setTimeout(()=>pollAsk(ask),1000)
  showConnection()
@@ -435,7 +492,7 @@ async function send(retry){
  feed.scrollTop=feed.scrollHeight
  let data,error
  try{
-   data=await api('ask',{id,revision,question,...(compute?{compute:true,request_id:token}:{})})
+   data=await api('ask',{id,revision,question,...(compute?{compute:true,request_id:token,rounds}:{})})
  }catch(err){error=err}
  // Either response can arrive first. Only a successful deletion invalidates this request.
  if(ask.removing)await ask.removing.catch(()=>{})
@@ -447,13 +504,16 @@ async function send(retry){
  }
  clearAsk()
  if(error){
-   if(compute)failedAsks.push({key,question,compute,token,run:ask.run})
+   if(compute)failedAsks.push({key,question,compute,rounds,token,run:ask.run})
    else if(chatKey()===key&&$('question')&&!$('question').value)$('question').value=question
    else if(chatKey()!==key&&!askDrafts.has(key))askDrafts.set(key,question)
    else failedAsks.push({key,question})
  }
  showAskStatus()
- if(error)return notice(error.message)
+ if(error){
+   if(rounds&&chatKey()===key)resumeBuilder(item)
+   return notice(error.message)
+ }
  if(data.cancelled){
    // Another tab deleted this project. Keep the current selection if it is unrelated.
    try{
@@ -589,13 +649,25 @@ async function act(action){
  case 'related':category=k;await catalog();break
  case 'cat':category=k;showCategory();break
  case 'retryAsk':await send(Number(k));break
+ case 'builderNew':dismiss();await entry.open('comsol-model');break
+ case 'stopCompute':await stopCompute();break
+ case 'builderRun':
+  if(pendingAsk||!$('allowCompute')?.checked||!builderUI.binding(item))break
+  if($('question').value.trim()){
+    $('question').focus()
+    return notice('已保留草稿。请确认内容并发送，或清空后按研究问题建模。')
+  }
+  $('question').value=builderUI.request(+$('builderRounds').value>1)
+  await send()
+  break
  case 'localSettings':await lab.openCompute(item.result.compute.plugin);break
  case 'prompt':
   if(item.result.compute){
    const c=item.result.compute
    const solver=c.plugin==='comsol-macro'?'COMSOL':''
    $('question').value=$('allowCompute').checked?
-     `请在本机运行一次${solver}${c.model}${c.reference?'独立对照':''}，未指定的参数请代拟。按网格自动分配${solver?'核心数':' MPI 进程'}，读取结果并分析误差与下一步。`:
+     c.plugin==='comsol-model'?builderUI.request(+$('builderRounds').value>1):
+       `请在本机运行一次${solver}${c.model}${c.reference?'独立对照':''}，未指定的参数请代拟。按网格自动分配${solver?'核心数':' MPI 进程'}，读取结果并分析误差与下一步。`:
      '请根据本版最近一次计算的实际结果分析误差，并建议下一组对照。若还没有实验，请先说明适用条件。'
    $('question').focus();break
   }
@@ -612,9 +684,10 @@ async function act(action){
   const url=URL.createObjectURL(new Blob([JSON.stringify({id,revision,name,source,spec,result,task,review,created},null,2)],{type:'application/json'}))
   const a=document.createElement('a');a.href=url;a.download=`PM-${name.replace(/[^\w\u4e00-\u9fa5-]/g,'_')}-v${revision}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);break
  }
- case 'about':modal('PM-Agent 4.1 · 本机研究工作台',`<p>从系统、部件、介观或微观任一层独立开题，也可继承上游研究条件。算例用于学习和模型验证，具体的故障复现收在工具与扩展中。记录保存在本机 SQLite 数据库。</p>
+ case 'about':modal('PM-Agent 4.2 · 本机研究工作台',`<p>从系统、部件、介观或微观任一层独立开题，也可继承上游研究条件。算例用于学习和模型验证，具体的故障复现收在工具与扩展中。记录保存在本机 SQLite 数据库。</p>
    <p>研究计划在本机执行。可单步或自动推进泡沫铜板型复核，试算新层厚前须确认。点击“发送摘要给 Codex”才会将候选动作和数值摘要发给模型，建议需手动采纳。</p>
-   <p>点击发送或按 Enter，会向已登录的 Codex 提交问题、当前设计表、来源和本版最近的计算摘要。各版本有独立会话。允许本机计算时，明确的计算请求可调用一次本版 MPI 或 COMSOL 求解器。实验完成后自动回传摘要供分析。取消勾选可只咨询，完整场文件保留在本机。</p>
+   <p>点击发送或按 Enter，会向已登录的 Codex 提交问题、当前设计表、来源和本版最近的计算摘要。各版本有独立会话。允许本机计算时，明确的计算请求可调用本版求解器。实验完成后自动回传摘要供分析。取消勾选可只咨询，完整场文件保留在本机。</p>
+   <p>在“COMSOL 自主建模”中输入研究问题后，点击“建模并求解”会立即提交给 Codex。每次请求可选择 1 至 5 轮上限。每轮均可查看实验记录，运行中可停止计算和后续迭代。其他求解入口一次请求最多启动一次计算。</p>
    <p>从部件设计选择“COMSOL 宏观仿真”，可进行二维稳态平板导热、平行板流动和通道受热计算。计算会使用本机 COMSOL 许可。实验记录提供已求解的 .mph 模型和采样场数据。</p>
    <p>科研插件按系统、部件、介观和微观分层。初筛、基准、对照与诊断都按设计版本单独留档。插件结果不会替换设计数据。仅启用已审查的本机扩展。导出设计包含当前设计与复核意见，不含咨询对话。研究计划可单独导出。</p><p class="sub">Codex ${esc(agent.version||'')} · ${esc(agent.detail)}</p>`);break
  }

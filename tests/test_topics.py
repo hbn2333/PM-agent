@@ -123,7 +123,7 @@ class TopicTests(unittest.TestCase):
     def test_catalog_and_empty_drafts(self):
         catalog = topics.catalog()
         self.assertCountEqual([t['id'] for t in catalog], [
-            'storage', 'cooling', 'general-heat', 'general-flow', 'general-storage', 'comsol',
+            'storage', 'cooling', 'general-heat', 'general-flow', 'general-storage', 'comsol-model', 'comsol',
             'foam-storage', 'foam-heat', 'foam-flow', 'geometry', 'pressure',
             'flow', 'heat', 'convection', 'mass', 'phase', 'material', 'interface', 'custom'])
         self.assertEqual({t['layer'] for t in catalog}, {'system','component','meso','micro'})
@@ -161,7 +161,7 @@ class TopicTests(unittest.TestCase):
     def test_design_choices_are_general_or_foam_with_filter_as_example_only(self):
         entries = [t for t in topics.catalog() if t['layer']=='component' and t['id']!='custom']
         self.assertEqual([t['title'] for t in entries if t.get('entry')!='example'], [
-            '一般传热设计', '一般流动设计', '一般储热设计', 'COMSOL 宏观仿真',
+            '一般传热设计', '一般流动设计', '一般储热设计', 'COMSOL 自主建模', 'COMSOL 宏观仿真',
             '泡沫材料传热设计', '泡沫材料流动设计', '泡沫材料储热设计', '泡沫结构生成'])
         self.assertEqual([t['id'] for t in entries if t.get('entry')=='example'], ['pressure'])
         self.assertEqual(plan('pressure', **DARCY)['title'], '多孔滤芯压降')

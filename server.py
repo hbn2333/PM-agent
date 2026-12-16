@@ -116,7 +116,8 @@ class Web(BaseHTTPRequestHandler):
                         '/exploration.js','/exploration.css','/inquiry.js','/memory.js','/memory.css',
                         '/refinement.css','/refinement.js','/comparison.js','/comparison.css',
                         '/thermal-trial.js','/thermal-trial.css','/conjugate.js','/conjugate.css','/ltne.js','/ltne.css',
-                        '/entry.js','/entry.css','/project.js','/project.css','/rbc.js','/comsol.js','/comsol.css'):
+                        '/entry.js','/entry.css','/project.js','/project.css','/rbc.js','/comsol.js','/comsol.css',
+                        '/builder.js','/builder.css'):
                 file = ROOT / 'web' / ('index.html' if path == '/' else path[1:])
                 return self.reply(200, file.read_bytes(), {'.html':'text/html','.js':'text/javascript',
                                   '.css':'text/css'}[file.suffix])
@@ -205,7 +206,9 @@ class Web(BaseHTTPRequestHandler):
             if path == '/api/ask':
                 return self.reply(200, db.consult(obj['id'], obj['revision'], obj['question'],
                                                  lab=getattr(self.server,'lab',None),compute=obj.get('compute',False),
-                                                 request_id=obj.get('request_id')))
+                                                 request_id=obj.get('request_id'),rounds=obj.get('rounds')))
+            if path == '/api/stop-compute':
+                return self.reply(200, db.stop_compute(obj['id'],obj['revision']))
             if path == '/api/check':
                 return self.reply(200, run_check(obj['tool']))
             if path == '/api/run':

@@ -89,7 +89,8 @@ def _comsol(kind):
     if kind == 'batch':
         return _files(installation.BATCH, installation.SLAB)
     sources = {'pcm': ('PmPcm.java',), 'cht': ('PmConjugate.java', 'conjugate.py', 'cht_reference.py'),
-               'macro': ('PmMacro.java', 'comsol_macro.py', 'local_compute.py')}[kind]
+               'macro': ('PmMacro.java', 'comsol_macro.py', 'local_compute.py'),
+               'model': ('PmBuilder.java', 'model_spec.py', 'comsol_model.py', 'comsol_macro.py', 'local_compute.py')}[kind]
     return _files(pcm.COMPILER, pcm.JAVA, *(ROOT/'scripts'/name for name in sources),
                   dirs=(pcm.BASE/'plugins', pcm.BASE/'lib/win64'))
 
@@ -145,6 +146,7 @@ def report():
     check('lbm', '三维 LBM 源文件', lambda: _files(*(ROOT/'scripts'/name for name in
           ('kelvin.py', 'pore_engine.py', 'pore_flow.cpp', 'pore_study.py'))))
     check('comsol-macro', 'COMSOL 宏观仿真文件', lambda: _comsol('macro'))
+    check('comsol-model', 'COMSOL 自主建模文件', lambda: _comsol('model'))
     check('comsol-pcm', 'COMSOL 充热文件', lambda: _comsol('pcm'))
     check('comsol-cht', 'COMSOL 流热文件', lambda: _comsol('cht'))
     check('comsol-batch', 'COMSOL 平板基准文件', lambda: _comsol('batch'))

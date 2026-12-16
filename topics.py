@@ -22,7 +22,7 @@ UNITS = {
     'mass_kg':'kg','temperature_c':'°C','axial':'W/(m·K)','transverse':'W/(m·K)','angle':'°',
     'min_conductivity':'W/(m·K)', 'htc_w_m2k':'W/(m²·K)',
     'ra':'1', 'pr':'1', 're':'1',
-    'height_mm':'mm', 'nx':'1', 'ny':'1', 'cores':'1', 'k_w_mk':'W/(m·K)',
+    'height_mm':'mm', 'nx':'1', 'ny':'1', 'cores':'1', 'rounds':'1', 'k_w_mk':'W/(m·K)',
     'h_w_m2k':'W/(m²·K)', 'fraction':'1', 'dp_pa':'Pa', 'mu_mpa_s':'mPa·s',
     'capacity_j_m3k':'J/(m³·K)',
 }
@@ -189,6 +189,13 @@ _TOPICS = [
     _topic('general-storage', 'component', '一般储热设计', 'ready',
            '根据可用容量和充放热时限，确定储热部件的功率要求。', '可用容量、充热和放热功率下限',
            '适用于不同储热介质。按无损能量平衡初筛，核对同工况实测容量及持续功率。', *_STORAGE_FIELDS),
+    _topic('comsol-model','component','COMSOL 自主建模','ready',
+           '描述研究目标，让 Codex 构建几何、选择物理场和边界、划分网格并根据实算结果迭代。',
+           '各轮模型、场分布、极值、积分与变化量，可下载 MPH、CSV 和建模参数。',
+           '二维或三维稳态标量场。支持导热、扩散、导电、达西渗流和充分发展管道流的横截面。热量与组分输运可给定平流项。',
+           _number('rounds','每次最多求解轮数',1,5,default=2),
+           _number('cores','本机核数 (0 为自动)',0,2**31-1,default=0),
+           given='研究问题、尺寸、材料、边界与评价目标。未指定的数值可由 Codex 代拟。'),
     _topic('comsol','component','COMSOL 宏观仿真','ready',
            '用本机 COMSOL 求解平板导热、平行板流动或通道受热问题。',
            '有限元场分布、核查指标与可继续编辑的 MPH 模型',
@@ -811,7 +818,13 @@ def evaluate(spec, source='', *, legacy_convection=False):
                 'foam-flow':lambda data: _pressure(data, foam=True),
                 'flow':_flow, 'geometry':_geometry, 'pressure':_pressure, 'foam-heat':_heat_design,
                 'foam-storage':_storage, 'material':_material}
-    if key == 'comsol':
+    if key == 'comsol-model':
+        if any(type(n) is not int for n in d.values()):
+            raise ValueError('求解轮数和核数须为整数。')
+        result=_result('benchmark','将根据研究问题生成几何、物性、边界与网格。',
+                       '点击“建模并求解”，或在对话中提出建模与迭代要求。',topic['scope'],
+                       metrics={'默认轮数上限':f"{d.get('rounds',2)} 轮",'计算核心':d.get('cores') or '自动分配'})
+    elif key == 'comsol':
         goal=d.get('goal','heat')
         if any(f['key'] in d and 'when' in f and goal not in f['when']['value'] for f in topic['fields']):
             raise ValueError('请核对当前 COMSOL 模型使用的物性和边界条件。')

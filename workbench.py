@@ -46,6 +46,8 @@ class _ActiveChat:
     def __init__(self, revision):
         self.revision = revision
         self.cancel = threading.Event()
+        self.stop = threading.Event()
+        self.rounds = None
         self.status = dict(phase='connecting', attempt=1,
                            max_attempts=1+len(codex_bridge.RETRY_DELAYS), detail='')
 
@@ -192,6 +194,7 @@ class Store:
                 chat = _ACTIVE_CHATS.pop((self.path.resolve(), key), None)
                 if chat is not None:
                     chat.cancel.set()
+                    chat.stop.set()
                     CONSULTING.release()
             return result
 
@@ -294,9 +297,19 @@ class Store:
             chat = _ACTIVE_CHATS.get(slot)
             if chat is None or chat.revision != revision:
                 return dict(phase='idle')
+            if chat.rounds:
+                return dict(chat.status,builder=True,rounds=chat.rounds)
             return chat.status.copy()
 
-    def consult(self, key, revision, question, *, lab=None, compute=False, request_id=None):
+    def stop_compute(self,key,revision):
+        with _CHAT_GUARD:
+            chat=_ACTIVE_CHATS.get((self.path.resolve(),key))
+            if not chat or type(revision) is not int or chat.revision!=revision or not chat.rounds:
+                raise ValueError('该版本当前没有正在进行的自主建模任务。')
+            chat.stop.set()
+            return dict(requested=True)
+
+    def consult(self, key, revision, question, *, lab=None, compute=False, request_id=None, rounds=None):
         if type(compute) is not bool or (lab is not None and lab.store is not self):
             raise ValueError('请确认当前项目的本机计算授权。')
         if request_id is not None and (not compute or not isinstance(request_id,str)
@@ -322,6 +335,15 @@ class Store:
             capability=context['result'].get('compute')
             if compute and (not capability or lab is None):
                 raise ValueError('本次咨询没有可用的本机求解器。')
+            builder=capability and capability['plugin']=='comsol-model'
+            if builder and compute:
+                if rounds is None:
+                    rounds=capability['defaults']['rounds']
+                if type(rounds) is not int or not 1<=rounds<=5:
+                    raise ValueError('自主建模每次可授权 1 至 5 轮求解。')
+                chat.rounds=rounds
+            elif rounds is not None:
+                raise ValueError('求解轮数仅用于已授权的 COMSOL 自主建模。')
             if not CONSULTING.acquire(blocking=False):
                 raise Conflict('当前咨询仍在进行，请稍后重试。')
             _ACTIVE_CHATS[slot] = chat
@@ -329,15 +351,16 @@ class Store:
             try:
                 if lab is not None and capability:
                     from agent_core.computation import consult
-                    def launch(request):
+                    def launch(request,iteration=1):
                         # Serialize with lifecycle changes through experiment registration only.
                         with _CHAT_GUARD:
-                            if chat.cancel.is_set():
+                            if chat.cancel.is_set() or chat.stop.is_set():
                                 raise codex_bridge.ConsultationCancelled()
                             if request_id:
                                 # A disconnected browser may retry before final chat write-back.
                                 # Derive the run key on the server and never reuse a different project's record.
-                                token=uuid.uuid5(uuid.NAMESPACE_URL,f'pm-agent/{key}/{revision}/{request_id}').hex
+                                suffix='' if iteration==1 else f'/{iteration}'
+                                token=uuid.uuid5(uuid.NAMESPACE_URL,f'pm-agent/{key}/{revision}/{request_id}{suffix}').hex
                                 with self.connect() as db:
                                     known=db.execute("SELECT 1 FROM experiments WHERE run=? AND project=? AND revision=?",
                                                      (token,key,revision)).fetchone()
@@ -345,7 +368,11 @@ class Store:
                                     return lab.read(token)
                                 return lab.start(request,chat_run=token)
                             return lab.start(request)
-                    answer=consult(lab,key,revision,question,context,row['thread'],chat,compute,launch)
+                    if builder:
+                        from agent_core.modeling import consult as build
+                        answer=build(lab,key,revision,question,context,row['thread'],chat,compute,launch)
+                    else:
+                        answer=consult(lab,key,revision,question,context,row['thread'],chat,compute,launch)
                 else:
                     answer = codex_bridge.ask(question, context, row['thread'],
                                               cancel=chat.cancel, on_status=chat.on_status)
@@ -363,6 +390,8 @@ class Store:
                     message['request_id']=request_id
                 if 'run' in answer:
                     message['run']=answer['run']
+                if answer.get('runs'):
+                    message['runs']=answer['runs']
                 messages.append(message)
                 with self.connect() as db:
                     db.execute('UPDATE designs SET messages=?,thread=? WHERE id=? AND revision=?',

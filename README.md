@@ -1,6 +1,8 @@
 # 多孔材料传热与流动设计科研智能体
 
-**PM-Agent 4.1 · 本机科研工作台**　[COMSOL 宏观仿真](docs/comsol-41.md) · [介观计算与对话](docs/mesoscale-40.md) · [安装与本机检查](docs/install.md) · [冷板完整案例](docs/v1.md) · [决策核心](docs/agent-core.md) · [开发插件](docs/plugins.md)
+**PM-Agent 4.2 · 本机科研工作台**　[COMSOL 自主建模](docs/modeling-42.md) · [COMSOL 快速算例](docs/comsol-41.md) · [介观计算与对话](docs/mesoscale-40.md) · [安装与本机检查](docs/install.md) · [冷板完整案例](docs/v1.md) · [决策核心](docs/agent-core.md) · [开发插件](docs/plugins.md)
+
+在“新建研究 → 部件设计 → COMSOL 自主建模”描述几何、材料、边界和研究目标。Codex 可组合二维或三维几何，选择稳态标量场，委托本机求解并读取结果。每次可设置 1 至 5 轮上限。点击“建模并求解”开始，每轮模型和数值检查均可回看。
 
 在“新建研究 → 部件设计 → COMSOL 宏观仿真”选择平板导热、平行板流动或通道受热。可在对话里要求本机求解，也可打开“本机计算”手动设置网格和核心数。实验记录保留数值核查、场图和可下载的已求解 MPH 模型。
 

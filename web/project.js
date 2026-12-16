@@ -107,6 +107,7 @@ const projectUI=(()=>{
  function decision(d,topic){
    const p=d.plan
    if(!p)return ''
+   if(topic==='comsol-model')return '<div class="pmDecision"><div>自主建模<span>→</span>求解<span>→</span>复核与迭代</div></div>'
    if(d.compute&&!d.compute.reference&&['benchmark','missing'].includes(d.decision))
      return '<div class="pmDecision"><div>起步假设<span>→</span>本机验证</div></div>'
    const a=d.assessment
@@ -196,17 +197,19 @@ const projectUI=(()=>{
  function main(p){
    const d=p.result,s=p.spec,editable=canEdit(p)
    const comsol=editable&&typeof comsolUI!=='undefined'&&comsolUI.binding(p)
-   const local=comsol||editable&&typeof rbcUI!=='undefined'&&rbcUI.binding(p)
+   const builder=editable&&typeof builderUI!=='undefined'&&builderUI.binding(p)
+   const local=builder||comsol||editable&&typeof rbcUI!=='undefined'&&rbcUI.binding(p)
    const comparison=local&&typeof comsolUI!=='undefined'&&({'poiseuille-mpi':'flow','heat-mpi':'heat','rbc-mpi':'channel'})[local.plugin]
    const next=editable?methods(d):'',related=editable?connections(p):''
    const summary=d.plan?.reason||d.summary, hint=d.plan?.next||d.next
    return `<section class="pmStudy">
     <div class="by">${esc(d.title)}<span id="pmStatus" class="pill ${d.benchmark||local&&!local.reference?'neutral':d.plan?.verified?'':'warn'}">${esc(local&&!local.reference&&['benchmark','missing'].includes(d.decision)?'可试算':states[d.plan?.state]||title[d.status]||'研究草案')}</span></div>
     <h1>${esc(s.question)}</h1>
-    ${local?`<div class="pmProjectActions">${btn('lab/check:'+local.plugin,local.reference?'本机计算 · 独立对照':'本机计算','terminal','btn primary')}
+    ${local?`<div class="pmProjectActions">${builder?btn('builderRun','建模并求解','terminal','btn primary'):btn('lab/check:'+local.plugin,local.reference?'本机计算 · 独立对照':'本机计算','terminal','btn primary')}
       ${btn('lab/history','实验记录','flask')}
       ${comparison?btn('lab/comsol-example:'+comparison,'新建 COMSOL 对照','plus'):''}
-      <small>${comsol?'COMSOL · ':''}${esc(local.model||rbcUI.names[local.plugin])} · 自定义网格 · ${comsol?'自动分配核心':'MPI 自动分配进程'}</small></div>
+      ${comsol?btn('builderNew','新建自主模型','plus'):''}
+      <small>${builder?`按研究问题调用本机 COMSOL · ${builder.defaults.cores?esc(builder.defaults.cores)+' 核':'自动选核'} · <span id="builderBudget"></span>`:`${comsol?'COMSOL · ':''}${esc(local.model||rbcUI.names[local.plugin])} · 自定义网格 · ${comsol?'自动分配核心':'MPI 自动分配进程'}`}</small></div>
       ${local.reference?`<p class="msg">${esc(local.scope||'此算例仅用于独立对照。')}</p>`:''}<div id="pmMpiRecent"></div>`:''}
     ${s.origin?`<div class="pmOrigin">${btn('project/origin','查看上游研究 · v'+esc(s.origin.revision),'back','link')}</div>`:''}
     <div id="pmInitial"><section class="pmAnswer">${decision(d,s.topic)}<b>${esc(summary)}</b><p>${esc(hint)}</p></section>
@@ -229,7 +232,7 @@ const projectUI=(()=>{
    const rows=await api(`runs?id=${p.id}&revision=${p.revision}`)
    const r=rows.find(r=>r.plugin===cap.plugin)
    if(!r||ticket!==runTicket||$('pmMpiRecent')!==holder||!/^[0-9a-f]{32}$/.test(r.run))return
-   const finished=r.plugin==='comsol-macro'?comsolUI.finishedLabel(r.verified):'试算完成'
+   const finished=['comsol-macro','comsol-model'].includes(r.plugin)?comsolUI.finishedLabel(r.verified):'试算完成'
    const state={running:'正在计算',finished,interrupted:'已中止',failed:'计算失败'}[r.state]
    holder.innerHTML=`<div class="pmLast"><div class="between"><b>最近计算 · ${esc(state||'待核对')}</b>
     ${btn('lab/record:'+r.run,r.state==='running'?'查看进度或停止':'查看结果','flask','link')}</div>

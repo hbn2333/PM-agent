@@ -11,7 +11,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = 'pm-agent-4.1/'
+PREFIX = 'pm-agent-4.2/'
 
 
 class PackageTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class PackageTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / '临时副本'
-        self.target = self.root / '.runtime/reports/pm-agent-4.1.zip'
+        self.target = self.root / '.runtime/reports/pm-agent-4.2.zip'
         for name in package_v1.FILES:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,6 +60,8 @@ class PackageTests(unittest.TestCase):
                          'scripts/PmConjugate.java', 'scripts/pore_flow.cpp', 'web/app.js',
                          'scripts/PmMacro.java','scripts/comsol_macro.py','agent_core/computation.py',
                          'web/comsol.js','web/comsol.css','docs/comsol-41.md','tests/test_macro41.py',
+                         'web/builder.js','web/builder.css','docs/modeling-42.md','tests/test_modeling.py',
+                         'scripts/PmBuilder.java','scripts/model_spec.py','scripts/comsol_model.py','agent_core/modeling.py',
                          'scripts/rbc.py', 'scripts/local_compute.py', 'scripts/rbc_mpi.cpp', 'web/rbc.js',
                          'scripts/scalar.py', 'scripts/poiseuille.py', 'scripts/scalar_mpi.cpp',
                          'scripts/poiseuille_mpi.cpp','scripts/lbm_mpi.hpp','agent_core/mesoscale.py',

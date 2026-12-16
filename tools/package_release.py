@@ -9,7 +9,7 @@ from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = 'pm-agent-4.1'
+NAME = 'pm-agent-4.2'
 PLUGINS = ('axis-projection', 'series-layers', 'foam-pressure', 'round-tube', 'surface-resistance')
 
 # Keep the release list explicit. Even a valid .py, .md or .csv in one of
@@ -20,7 +20,7 @@ GROUPS = {
         launch.py plugin_host.py requirements.txt server.py start.cmd templates.json workbench.py topics.py
     """,
     'agent_core/': """
-        __init__.py advisor.py contrast_guard.py coupled.py evidence.py exploration.py mesoscale.py computation.py
+        __init__.py advisor.py contrast_guard.py coupled.py evidence.py exploration.py mesoscale.py computation.py modeling.py
         flow_advisor.py flow_cost.py flow_pair.py flow_questions.py flow_review.py heat_review.py
         hotspot_audit.py hotspot_trial.py hypothesis_advisor.py hypothesis_history.py
         hypothesis_variants.py ideal_pressure.py inquiry.py ltne.py next_test.py orchestrator.py
@@ -28,7 +28,7 @@ GROUPS = {
         contracts.py extensions.py decisions.py storage_replay.py routing.py solver_memory.py supply_limits.py voxel_probe.py window_estimate.py
     """,
     'web/': """
-        app.js comparison.css comparison.js conjugate.css conjugate.js comsol.css comsol.js copper.css copper.js
+        app.js builder.js builder.css comparison.css comparison.js conjugate.css conjugate.js comsol.css comsol.js copper.css copper.js
         entry.css entry.js project.css project.js
         evidence.css evidence.js exploration.css exploration.js favicon.svg fields.js index.html
         inquiry.js investigation.js lab.css lab.js ltne.css ltne.js memory.css memory.js pilot.js
@@ -37,6 +37,7 @@ GROUPS = {
         thermal-trial.css thermal-trial.js
     """,
     'scripts/': """
+        PmBuilder.java comsol_model.py model_spec.py
         PmConjugate.java PmPcm.java PmMacro.java comsol_macro.py local_compute.py rbc.py rbc_mpi.cpp channel_case.py cht_reference.py conjugate.py debug_flow.py
         poiseuille.py poiseuille_mpi.cpp kelvin_mpi.py kelvin_mpi.cpp scalar.py scalar_mpi.cpp lbm_mpi.hpp
         debug_mass.py flow_pilot.py hotspot.py kelvin.py kelvin_heat.py ltne_solver.py
@@ -45,7 +46,7 @@ GROUPS = {
         verify_lbm.ps1 verify_mass.py verify_robin.py
     """,
     'docs/': """
-        agent-core.md channel-case.md comsol-41.md copper-cht.md copper.md debug-flow.md debug-mass.md
+        agent-core.md channel-case.md comsol-41.md modeling-42.md copper-cht.md copper.md debug-flow.md debug-mass.md
         diagnostics.md evidence.md experiment-design.md flow-comparison.md flow-pilot.md
         flow-refinement.md foam-pressure.md hotspot-trial.md install.md kelvin.md
         local-convection.md local-flow.md local-lbm.md local-mass.md mass-followup.md mesoscale-40.md
@@ -59,6 +60,7 @@ GROUPS = {
     'tests/': """
         test_entry_ui.cjs test_library_ui.cjs test_project_ui.cjs test_independent.py
         test_macro41.py test_comsol_macro.py test_comsol_ui.cjs
+        test_model_spec.py test_comsol_model.py test_modeling.py test_builder_ui.cjs
         test_local_compute.py test_rbc.py test_rbc_ui.cjs test_meso4.py test_poiseuille.py test_scalar.py test_kelvin_mpi.py
         test_contract_ui.cjs test_contracts31.py test_extension31.py test_round_tube31.py test_decisions30.py test_storage_replay.py test_revision30.py test_topics.py test_physics29.py test_geometry29.py
         test_agent_advisor.py test_agent_core.py test_agent_heat_review.py test_agent_pressure.py

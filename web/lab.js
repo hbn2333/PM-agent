@@ -4,7 +4,7 @@ const lab=(function labModule(){
  const results={candidate:'待复核',invalid:'输入或物理异常',insufficient:'证据不足',stalled:'疑似停滞',unsettled:'尚未稳定',transient:'瞬态检查',diverging:'有发散风险',comparison:'对照完成',benchmark:'基准完成',estimate:'假设计算',feasible:'条件满足',infeasible:'当前不可行'}
  labels.pilot='半自主排查'
  const isMPI=id=>typeof rbcUI!=='undefined'&&rbcUI.supports(id)
- const solver=id=>isMPI(id)?rbcUI:id==='comsol-macro'&&typeof comsolUI!=='undefined'?comsolUI:null
+ const solver=id=>isMPI(id)?rbcUI:id==='comsol-model'&&typeof builderUI!=='undefined'?builderUI:id==='comsol-macro'&&typeof comsolUI!=='undefined'?comsolUI:null
  const pluginLabel=p=>solver(p.id)?'本机计算':labels[p.mode]
  for(const status of ['rbc_result','poiseuille_result','heat_result','mass_result','phase_result','scalar_result','kelvin_result'])results[status]='试算完成'
  labels.screen='部件初筛'
@@ -99,7 +99,9 @@ const lab=(function labModule(){
      row('lab/mpi-example:'+id,name,question)).join('')
    const macro=getPlugin('comsol-macro')?.enabled&&solver('comsol-macro')&&Object.entries(comsolUI.models)
      .map(([k,s])=>row('lab/comsol-example:'+k,s.name,s.question)).join('')
-   screen(tabs.library,sections('library')+(mpi?group('新建介观研究',`<div class="labRows">${mpi}</div>`,pill('MPI · 自定义网格')):'')+
+   const builder=getPlugin('comsol-model')?.enabled?`<div class="cuEntry"><div><b>COMSOL 自主建模</b><br><small>描述工况，由 Codex 选择几何、物理场和网格，求解后按需迭代。</small></div>
+      ${btn('builderNew','新建自主模型','plus')}</div>`:''
+   screen(tabs.library,sections('library')+builder+(mpi?group('新建介观研究',`<div class="labRows">${mpi}</div>`,pill('MPI · 自定义网格')):'')+
      (macro?group('COMSOL 宏观仿真',`<div class="comsolCases">${macro}</div>`,pill('二维稳态 · 自定义网格')):'')+`
      <p class="panelText">基准与方法验证仅用于核查工具。运行后记录保存在当前版本，不能作为项目性能证据。</p>
      <div class="labGroups">${group('LBM 基准',lessonRows(benchmarks),pill('固定算例','neutral'))}
@@ -130,7 +132,7 @@ const lab=(function labModule(){
      ${disclosures('回归测试 · 故障复现',builtins.filter(p=>p.mode==='experiment'))}`)
  }
  function recordStatus(r){
-   if(r.plugin==='comsol-macro'&&r.state==='finished'){
+   if(['comsol-macro','comsol-model'].includes(r.plugin)&&r.state==='finished'){
      return pill(comsolUI.finishedLabel(r.verified),r.verified===0||r.verified===false?'warn':'neutral')
    }
    return pill(r.warnings&&r.status==='comparison'?'对照有告警':results[r.status]||stages[r.state],
@@ -189,6 +191,7 @@ const lab=(function labModule(){
    let body=`<div class="between"><p class="sub">${esc(index.layers[p.layer])}　/　${pluginLabel(p)}　·　v${esc(p.version)}</p><small>${esc(p.fingerprint.slice(0,12))}</small></div>
     <p>${esc(description)}</p>`
    if(!p.enabled)body+=`<p class="msg">${p.origin==='local'?'请先在本机审查插件文件。启用命令为 python plugin_host.py enable '+esc(k):'未找到本机文件。'}</p>`
+   if(k==='comsol-model')return screen(p.name,body+`<div class="actions">${goBack(p)}${btn('builderNew','新建自主模型','plus','btn primary')}</div>`)
    if(!item||item.lifecycle==='deleted'){
      const hint=item?'恢复研究后可在本版运行工具。':'运行工具需要先选择研究来保存实验记录。'
      return screen(p.name,body+`<p>${hint}</p><div class="actions">${goBack(p)}${btn('new','新建研究','plus','btn primary')}</div>`)
@@ -313,9 +316,9 @@ const lab=(function labModule(){
    if(!item||r.project!==item.id||r.revision!==item.revision)return
    clearTimeout(watch);record=r
    const v=r.result||{},p=r.plugin,wait=r.state==='running',failed=r.state!=='finished'
-   const pore=p.id==='copper-flow',mpi=isMPI(p.id),macro=p.id==='comsol-macro',localUI=solver(p.id)
+   const pore=p.id==='copper-flow',mpi=isMPI(p.id),builder=p.id==='comsol-model',macro=builder||p.id==='comsol-macro',localUI=solver(p.id)
    const controlWarn=warnStatus(v.status)||failed||v.warnings?.length||macro&&v.verified===false
-   const source=macro?(v.source||'COMSOL · 二维稳态'):mpi?'Windows MPI · '+rbcUI.names[p.id]:pore?(v.source||'理想化开孔泡沫铜 · 独立周期算例'):p.mode==='screen'?(v.source||'储热站部件初筛'):
+   const source=builder?(v.source||'COMSOL 自主建模'):macro?(v.source||'COMSOL · 二维稳态'):mpi?'Windows MPI · '+rbcUI.names[p.id]:pore?(v.source||'理想化开孔泡沫铜 · 独立周期算例'):p.mode==='screen'?(v.source||'储热站部件初筛'):
      p.id==='copper-ltne'?(v.source||'泡沫铜双温有限体积对照'):
      p.id==='copper-cht'?(v.source||'COMSOL · 冷板流热复核'):
      p.id==='copper-hotspot'?(v.source||'理想骨架 · 冷板热点对照'):
@@ -346,7 +349,7 @@ const lab=(function labModule(){
    <div class="actions">${fromStudy?btn('research/view:'+esc(fromStudy),'返回研究计划','back'):''}${local('history','实验记录')}${goBack(p)}
    ${p.mode==='screen'&&!failed&&canEdit()&&v.cases?.layered&&!v.source?.startsWith('Agent 对照 · ')?btn('research/source:'+r.run,'建立研究计划','list'):''}
    ${r.previous?local('compare','对比上次'):''}
-   ${!wait&&canEdit()&&p.mode!=='transient'?local('repeat:'+p.id,'重新设置'):''}
+   ${!wait&&canEdit()&&p.mode!=='transient'?(builder?local('revise',failed?'修正并重试':'修改模型') :local('repeat:'+p.id,'重新设置')):''}
    ${!wait&&!failed&&canEdit()?local('question','填入咨询框'):''}
    ${!wait?local('export','导出记录','btn primary'):''}</div></div>`)
    if(mpi&&v.field)rbcUI.paint(v.field)
@@ -402,7 +405,7 @@ const lab=(function labModule(){
    return `<div class="sparkGrid">${spark('residual','残差',true)}${spark('quantity','目标量',false)}</div>`
  }
  async function action(arg){
-   if(arg==='question'&&!canEdit())throw Error('请先打开可编辑的研究。')
+   if(['question','revise'].includes(arg)&&!canEdit())throw Error('请先打开可编辑的研究。')
    if(arg==='stop'&&(!item||item.lifecycle==='deleted'))throw Error('请先恢复研究。')
    if(arg==='stop')return pilotUI.stop(record.run)
    clearTimeout(watch)
@@ -466,14 +469,15 @@ const lab=(function labModule(){
       link.download=record.plugin.id+'-'+record.run.slice(0,8)+'.json';link.click()
       setTimeout(()=>URL.revokeObjectURL(link.href),2000);break
    }
-   case 'question':{
+   case 'question':case 'revise':{
      const v=record.result
      const {csv,...params}=record.inputs
      const p=record.plugin
      const conditions=solver(p.id)?solver(p.id).summary(record):
        p.mode==='numeric'?p.inputs.map(a=>a.label+' '+params[a.key]+' '+a.unit).join('，'):
        p.mode==='design'?params.source:JSON.stringify(params)
-     const text=[p.id==='comsol-macro'?`请只分析本版已有的 COMSOL 实验 ${record.run}，不启动新计算。请核对数值误差、模型假设和适用范围，并建议下一组网格对照。`:
+     const text=[op==='revise'?`请根据以下 COMSOL 实验 ${record.run} 复核建模方案，保留原研究目标，调整不合适的几何、边界或网格后重新求解，读取结果并比较变化。`:
+       ['comsol-macro','comsol-model'].includes(p.id)?`请只分析本版已有的 COMSOL 实验 ${record.run}，不启动新计算。请核对数值误差、模型假设和适用范围，并建议下一组网格对照。`:
        `针对「${p.name}」v${p.version} 在设计第 ${record.revision} 版的独立检查，请区分已验证的现象、尚未排除的原因和最低成本的下一组单变量对照。不要把基准当作当前设计的性能。`,
        v.source,conditions,v.title,v.detail,...(v.warnings||[]),...(v.findings||[]),v.next,v.table&&JSON.stringify(v.table)].filter(Boolean).join('\n')
      $('modal').close()

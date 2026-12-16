@@ -153,7 +153,7 @@ class BridgeTests(unittest.TestCase):
                 self.assertIn("泊肃叶", rules)
                 turn = sent["turn/start"]
                 prompt = turn["input"][0]["text"]
-                self.assertIn("PM-Agent 4.1", prompt)
+                self.assertIn("PM-Agent 4.2", prompt)
                 if phase == "plan":
                     self.assertEqual(turn["outputSchema"], schema)
                     self.assertEqual(json.loads(reply["text"])["action"], "run")
@@ -175,6 +175,25 @@ class BridgeTests(unittest.TestCase):
         return patch.object(codex_bridge, "_command", side_effect=lambda: [
             sys.executable, "-u", "-X", "utf8", "-c", PEER, next(cases, case)
         ])
+
+    def test_windows_folder_lock_does_not_lose_or_replay_a_turn(self):
+        busy=PermissionError()
+        busy.winerror=32
+        with patch.object(codex_bridge.tempfile,'TemporaryDirectory') as create, \
+                patch.object(codex_bridge.time,'sleep'):
+            folder=create.return_value
+            folder.name='missing-session-directory'
+            folder.cleanup.side_effect=[busy,busy,None]
+            with codex_bridge._session_directory("pm-check-") as path:
+                self.assertEqual(path,folder.name)
+            self.assertEqual(folder.cleanup.call_count,3)
+            create.assert_called_once()
+            folder.cleanup.side_effect=busy
+            with codex_bridge._session_directory("pm-advice-"):
+                pass
+            folder.cleanup.side_effect=FileNotFoundError()
+            with self.assertRaises(FileNotFoundError), codex_bridge._session_directory("pm-check-"):
+                pass
 
     def test_probe_is_private_and_starts_no_thread(self):
         with self.peer("probe"):

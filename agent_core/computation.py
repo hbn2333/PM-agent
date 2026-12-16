@@ -10,11 +10,16 @@ from scripts import comsol_macro
 
 
 COMSOL = 'comsol-macro'
+BUILDER = 'comsol-model'
 _CONTROLS = {'general-heat':'heat','general-flow':'flow'}
 
 
 def bind(spec,result):
     topic=spec.get('topic')
+    if topic==BUILDER and spec.get('kind')=='research':
+        defaults={'rounds':2,'cores':0}|spec['inputs']
+        return dict(result,compute=dict(plugin=BUILDER,model='COMSOL 自主建模',reference=False,
+                                        scope=result['strategy'],defaults=defaults))
     if topic not in ('comsol',*_CONTROLS) or spec.get('kind')!='research':
         return mesoscale.bind(spec,result)
     params=spec['inputs'] if topic=='comsol' else {}

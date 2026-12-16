@@ -52,6 +52,7 @@ DEPENDENCIES = {
     'copper-pcm': ('design.py',),
     'pcm-transient': ('PmPcm.java',),
     'comsol-macro': ('PmMacro.java','verify_comsol.py','pcm_transient.py','local_compute.py'),
+    'comsol-model': ('PmBuilder.java','model_spec.py','comsol_macro.py','verify_comsol.py','pcm_transient.py','local_compute.py'),
     'copper-hotspot': ('kelvin.py','kelvin_heat.py','thermal_plate.py'),
     'copper-cht': ('PmConjugate.java','pcm_transient.py','verify_comsol.py','cht_reference.py','thermal_plate.py'),
     'copper-ltne': ('ltne_solver.py','cht_reference.py'),
@@ -110,6 +111,8 @@ def catalog():
                            inputs=[], outputs=[], origin='builtin')
     register('copper-pcm','component','screen','泡沫铜相变储热板初筛',
              '沿用储热站容量和端口功率，比较均匀板与分层板，反推可选的层厚比例。',ROOT/'copper.py')
+    register('comsol-model','component','pilot','COMSOL · 自主建模',
+             '按研究问题组合几何与稳态标量场，计算并复核多轮结果。',ROOT/'scripts'/'comsol_model.py')
     register('comsol-macro','component','pilot','COMSOL · 宏观仿真',
              '本机二维稳态有限元，支持平板导热、平行板流动和通道受热，保存求解后的 MPH 模型与场数据。',ROOT/'scripts'/'comsol_macro.py')
     register('pcm-transient','component','transient','COMSOL · 泡沫铜储热板瞬态充热',
